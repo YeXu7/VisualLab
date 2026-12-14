@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>微光 ASCII 字符矩阵风</title>
+<style>
+*{box-sizing:border-box}
+body{--base:#050608;--low:#6369d1;--mid:#8eb8ff;--peak:#e8f5ff;--muted:#aab8d0;--rule:#94a3c83d;
+ margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--base);color:var(--peak);
+ font:14px/1.65 system-ui,"PingFang SC",sans-serif}
+body[data-tone="1"]{--base:#101112;--low:#747577;--mid:#b9bbbd;--peak:#fafafa;--muted:#aeafb1;--rule:#ffffff32}
+body[data-tone="2"]{--base:#f6f5ee;--low:#97968f;--mid:#48516a;--peak:#151924;--muted:#575b64;--rule:#24273b44}
+.grid{background-image:linear-gradient(#94a3c811 1px,transparent 1px),linear-gradient(90deg,#94a3c811 1px,transparent 1px);background-size:32px 32px}
+canvas{position:absolute;top:0;width:100%;height:61%;touch-action:none;mask-image:linear-gradient(#000 58%,transparent)}
+header,footer,main{position:absolute;left:7%;right:7%;text-align:center}
+header{top:5%;display:flex;align-items:center;gap:4%;color:var(--muted);font:clamp(9px,1.4vmin,15px) ui-monospace,monospace;letter-spacing:.09em;pointer-events:none}
+i{flex:1;height:7px;background:repeating-linear-gradient(90deg,var(--rule) 0 1px,transparent 1px 12px)}
+main{top:55%;pointer-events:none}
+svg{width:min(67vw,85vh);height:auto;display:block;margin:auto;fill:currentColor;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--mid) 40%,transparent)) drop-shadow(0 0 18px color-mix(in srgb,var(--low) 35%,transparent))}
+[data-tone="2"] svg{filter:none}
+p{margin:3vh 0 0;color:var(--muted);font-size:clamp(11px,2vmin,22px);letter-spacing:.16em}
+footer{bottom:5%;display:flex;border-block:1px solid var(--rule)}
+button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:clamp(11px,1.8vmin,18px);padding:2vh 0;cursor:pointer}
+button+button{border-left:1px solid var(--rule)}
+button:hover,button[aria-pressed=true]{color:var(--peak);box-shadow:inset 0 1px var(--mid)}
+button:focus-visible{outline:1px solid var(--mid)}
+@media(max-height:340px){main{top:49%}p{margin-top:1vh}footer{bottom:2%}}
+</style>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header><span>009 / PHOSPHOR</span><i></i><span id="measure"></span></header>
+<main>
+<svg viewBox="0 0 51 7" role="img" aria-label="ASCII LAB" shape-rendering="crispEdges"><path/></svg>
+<p>字符密度光场 · 微光实验室</p>
+</main>
+<footer aria-label="色系"><button>深海冷磷光</button><button>深炭单色银</button><button>档案纸墨</button></footer>
+<script>
+'use strict'
+const alphabet={
+ A:[14,17,17,31,17,17,17], S:[15,16,16,14,1,1,30],
+ C:[15,16,16,16,16,16,15], I:[31,4,4,4,4,4,31],
+ L:[16,16,16,16,16,16,31], B:[30,17,17,30,17,17,30]
+}
+function word(plot){
+  let x=0
+  for(const c of 'ASCII LAB'){
+    if(c===' '){x+=4;continue}
+    alphabet[c].forEach((row,y)=>{
+      for(let col=0;col<5;col++)if(row&(16>>col))plot(x+col,y)
+    })
+    x+=6
+  }
+}
+let path=''
+word((x,y)=>path+='M'+x+' '+y+'h1v1h-1z')
+document.querySelector('path').setAttribute('d',path)
+
+// Two folded wave fronts and a dim veil, sampled on an equally spaced type grid.
+function field(u,v,t){
+  const {sin,cos,exp}=Math
+  const g=x=>exp(-x*x)
+  const x=u-.5-.095*sin(t*.27),y=v-.485-.052*sin(t*.37)
+  const a=.157*sin(8*x+t*.46)+.063*cos(16*x-t*.37)
+  const b=-.14*sin(9*x-t*.36)-.046*cos(19*x+t*.41)
+  const width=.058+.049*(1+sin(13*x+t*.42))
+  const wave=g((y-a)/width)*(.62+.25*cos(63*(y-a)+x*9))
+  const fold=g((y-b)/.088)*(.53+.32*cos(71*(y-b)-x*13))
+  return g(x/.364)*(.93*wave+fold+.22*g(y/.28)+.21*g((y+a*.54)/.24)*(.5+.5*sin(72*y+13*x)))
+}
+const ramp=' .:+*#'
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const buttons=[...document.querySelectorAll('button')]
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+let w,h,step,colors,frame,last,nextDraw,time=0,visible=true,px,py,pulse=-2
+function draw(){
+  if(!visible||document.hidden)return
+  ctx.clearRect(0,0,w,h)
+  const age=time-pulse, radius=Math.min(w,h)*.18
+  for(let j=step/2;j<h;j+=step){
+    for(let i=step/2;i<w;i+=step){
+      let light=field(i/w,j/h,reduce.matches?0:time)
+      if(!reduce.matches&&age<.8){
+        const r=Math.hypot(i-px,j-py)/radius
+        light+=.32*Math.exp(-((r-age*1.5)**2)*20)*(1-age/.8)
+      }
+      const n=Math.min(5,Math.floor(light*5.7))
+      if(!n)continue
+      ctx.fillStyle=colors[n<3?0:n<5?1:2]
+      ctx.globalAlpha=Math.min(.95,.08+light*.78)
+      ctx.fillText(ramp[n],i,j)
+    }
+  }
+}
+function tick(now){
+  if(!visible||document.hidden||reduce.matches)return
+  if(now>=nextDraw-.5){
+    time+=Math.min(now-last,80)*.001
+    last=now
+    nextDraw=Math.max(nextDraw+1000/30,now+1)
+    draw()
+  }
+  frame=requestAnimationFrame(tick)
+}
+function resume(){
+  cancelAnimationFrame(frame)
+  if(!visible||document.hidden)return
+  draw()
+  last=performance.now()
+  nextDraw=last+1000/30
+  if(!reduce.matches)frame=requestAnimationFrame(tick)
+}
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2)
+  w=canvas.clientWidth
+  h=canvas.clientHeight
+  canvas.width=Math.round(w*dpr)
+  canvas.height=Math.round(h*dpr)
+  ctx.scale(dpr,dpr)
+  const mobile=w<640||matchMedia('(pointer: coarse)').matches
+  step=Math.round(Math.max(5,w/150,h/80)*(mobile?1.414:1))
+  ctx.textBaseline='middle'
+  ctx.textAlign='center'
+  ctx.font='bold '+step+'px ui-monospace,monospace'
+  document.querySelector('#measure').textContent=Math.round(w/step)+' × '+Math.round(h/step)
+  resume()
+}
+function tone(n){
+  document.body.dataset.tone=n
+  const style=getComputedStyle(document.body)
+  colors=['--low','--mid','--peak'].map(key=>style.getPropertyValue(key).trim())
+  buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===n)))
+  if(w)draw()
+}
+function theme(bg){
+  if(!['dark','grid','paper'].includes(bg))return
+  document.body.classList.toggle('grid',bg==='grid')
+  tone(bg==='paper'?2:bg==='grid'?1:0)
+}
+buttons.forEach((btn,i)=>btn.addEventListener('click',()=>tone(i)))
+theme(new URLSearchParams(location.search).get('bg')||'dark')
+window.addEventListener('message',e=>{
+  if(e.source===parent&&e.data?.type==='visual-lab:set-bg')theme(e.data.bg)
+})
+function ripple(e){
+  if(reduce.matches||time-pulse<.18)return
+  px=e.clientX
+  py=e.clientY
+  pulse=time
+}
+canvas.addEventListener('pointermove',ripple)
+canvas.addEventListener('pointerdown',ripple)
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()}).observe(canvas)
+document.addEventListener('visibilitychange',resume)
+reduce.addEventListener('change',resume)
+window.addEventListener('resize',resize)
+resize()
+</script></body></html>

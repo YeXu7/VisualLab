@@ -1,0 +1,542 @@
+{
+  "mode": "public",
+  "assets": [
+    {
+      "id": "001-silk-light",
+      "index": "001",
+      "title": "冷青白柔焦丝绸光雾",
+      "subtitle": "Silk Light",
+      "category": "motion",
+      "subType": "shader-light",
+      "tags": [
+        "丝绸",
+        "冷光",
+        "柔焦",
+        "雾"
+      ],
+      "techStack": [
+        "WebGL1",
+        "GLSL"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 1.28,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "Myweb / src/garden/silkLight.ts + paperGalleryShaders.ts",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#051517",
+        "#144742",
+        "#5CB3AB",
+        "#E0F7F2"
+      ],
+      "modelHint": "WebGL1 + GLSL",
+      "params": [
+        {
+          "key": "主光色调",
+          "value": "冷青白单色柔焦"
+        },
+        {
+          "key": "折痕质感",
+          "value": "窄亮芯、宽雾边"
+        },
+        {
+          "key": "副光节奏",
+          "value": "反向慢漂，约为主光的四分之三速度"
+        }
+      ],
+      "notes": "### 目标效果\n像暗处一匹缓缓翻面的薄绸。先看到青色的柔光起伏，停留片刻才辨出折痕。光从边缘退进暗处，标题始终清楚。\n\n### 核心思路\n把每道折痕分成两部分。窄亮芯交代绸面转折的位置，向外铺开的宽雾让人感到布料的厚薄。再让一层更淡、更宽的光斜着穿过去，反向慢行。两层相遇时，亮部会沿折痕滑动，像光源掠过起伏的表面。\n\n### 踩坑与反面案例\n- 折痕边缘出现红绿蓝细线时，观感会偏向镜头故障。让各色共用同一道轮廓，只在墨青、冰青和青白之间过渡。\n- 两层同速同向，整块光雾就像在拖动壁纸。先错开方向和速度，再压低副光，让交叉处仍看得见主折痕。\n\n### 适配与微调方向\n铺在正文后，把最亮的交点移到留白处，收窄亮芯。做开场时可拉大折痕起伏，保留缓慢节奏。换成浅纸底，用青墨深浅勾出转折，雾边逐渐透出纸色。\n",
+      "prompt": "在墨青底上铺一层冷青白丝绸光雾。\n让柔光顺着褶皱滑动，给标题留出稳定的暗面。\n\n先画宽而柔的雾带，再沿转折压出细亮芯。让副光斜穿主光，两层的弯折随时间缓慢变化。\n\n验收时看三处\n- 只有折痕最亮处接近青白，外围仍能看出墨青层次。\n- 副光反向漂移，速度约为主光的四分之三，交点会沿绸面移动。\n- 四周自然淡出，切到浅底时呈半透明青墨。减少动态时定格在折痕清晰的一帧。\n\n禁止 RGB 彩边、硬质霓虹线、大片过曝和整张纹理匀速平移。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>冷青白柔焦丝绸光雾</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\n[data-bg=paper] canvas{filter:brightness(.24) saturate(1.4);opacity:.82}\ncanvas{filter:blur(1.4px);transform:scale(1.012)}\nbody.fallback canvas{background:radial-gradient(ellipse at 33% 42%,#aeddd5,transparent 52%),linear-gradient(34deg,transparent 25%,#409c93 48%,transparent 70%)}\n</style>\n<body><canvas></canvas>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'dark'\nlet clock=0, raf=0, last=null\nfunction tick(now){\n  if(document.hidden || motion.matches) return\n  const dt=last===null?0:Math.min(80,now-last)\n  last=now\n  clock+=dt\n  draw(clock,dt)\n  raf=requestAnimationFrame(tick)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  document.body.dataset.bg=bg\n  if(document.hidden) return\n  draw(clock,0)\n  if(light && !motion.matches) raf=requestAnimationFrame(tick)\n}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\nconst silkBackgroundFragment = `\n  precision highp float;\n  uniform vec2 uResolution;\n  uniform float uTime;\n  const float uSeed = 1.0;\n\n  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }\n  float noise(vec2 p) {\n    vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n    return mix(mix(hash(i), hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);\n  }\n\n\n  float silkFbm(vec2 p) {\n    float v = 0.0, a = 0.52;\n    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);\n    for (int i = 0; i < 4; i++) {\n      v += a * noise(p);\n      p = rot * p * 1.95;\n      a *= 0.5;\n    }\n    return v;\n  }\n  float silkRibbon(vec2 p, float t, float phase) {\n    vec2 q = vec2(\n      silkFbm(p * 1.15 + vec2(t * 0.16, -t * 0.11) + phase),\n      silkFbm(p * 1.15 + vec2(-t * 0.13, t * 0.15) + phase + 4.2)\n    );\n    vec2 r = p + (q - 0.5) * 1.45;\n    float d = abs(sin(r.x * 2.2 - r.y * 1.65 + t * 0.42 + phase));\n    float bloom = smoothstep(0.32, 0.86, silkFbm(r * 0.85 - vec2(t * 0.18, t * 0.12) + phase));\n    return exp(-d * 1.95) * (0.45 + 0.55 * bloom) + exp(-d * 4.4) * bloom * 0.88;\n  }\n  float silkEnergy(vec2 p, float t, float phase) {\n    float mainBand = silkRibbon(p, t, phase);\n    mat2 crossAngle = mat2(0.94, -0.34, 0.34, 0.94);\n    float crossBand = silkRibbon(crossAngle * p * 0.72 + vec2(1.8, -0.7), -t * 0.75, phase + 2.4);\n    return mainBand + crossBand * 0.48;\n  }\n  vec3 silkColor(float energy) {\n    vec3 inkTeal = vec3(0.08, 0.28, 0.26);\n    vec3 iceTeal = vec3(0.36, 0.70, 0.67);\n    vec3 moonWhite = vec3(0.88, 0.97, 0.95);\n    vec3 teal = mix(inkTeal, iceTeal, smoothstep(0.20, 0.75, energy));\n    return mix(teal, moonWhite, smoothstep(0.65, 1.15, energy)) * smoothstep(0.08, 0.80, energy);\n  }\n\n  void main() {\n    vec2 uv = gl_FragCoord.xy / uResolution;\n    vec2 centered = uv - 0.5;\n    vec2 p = centered * (uResolution / uResolution.y) * 2.15;\n    float feather = 1.0 - smoothstep(0.22, 0.93, length(centered * vec2(1.25, 1.4)));\n    vec3 light = silkColor(silkEnergy(p, uTime, uSeed)) * feather;\n    // Premultiplied output keeps the unlit canvas transparent over the garden.\n    gl_FragColor = vec4(light, max(light.r, max(light.g, light.b)));\n  }\n`\n\nconst vertexSource = /* glsl */ `\n  attribute vec2 aPosition;\n  void main() { gl_Position = vec4(aPosition, 0.0, 1.0); }\n`\n\nfunction compile(gl, type, source) {\n  const shader = gl.createShader(type)\n  if (!shader) return null\n  gl.shaderSource(shader, source)\n  gl.compileShader(shader)\n  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader\n  gl.deleteShader(shader)\n  return null\n}\n\nfunction createSilkLight(canvas) {\n  if (typeof WebGLRenderingContext === 'undefined') return null\n  let gl\n  try {\n    gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false })\n  } catch {\n    return null\n  }\n  if (!gl || gl.isContextLost()) return null\n\n  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource)\n  const fragment = compile(gl, gl.FRAGMENT_SHADER, silkBackgroundFragment)\n  const program = vertex && fragment ? gl.createProgram() : null\n  if (program && vertex && fragment) {\n    gl.attachShader(program, vertex)\n    gl.attachShader(program, fragment)\n    gl.linkProgram(program)\n    gl.detachShader(program, vertex)\n    gl.detachShader(program, fragment)\n  }\n  gl.deleteShader(vertex)\n  gl.deleteShader(fragment)\n  if (!program) return null\n  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {\n    gl.deleteProgram(program)\n    return null\n  }\n\n  const triangle = gl.createBuffer()\n  if (!triangle) {\n    gl.deleteProgram(program)\n    return null\n  }\n  gl.useProgram(program)\n  gl.bindBuffer(gl.ARRAY_BUFFER, triangle)\n  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)\n  const position = gl.getAttribLocation(program, 'aPosition')\n  gl.enableVertexAttribArray(position)\n  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)\n  const resolution = gl.getUniformLocation(program, 'uResolution')\n  const time = gl.getUniformLocation(program, 'uTime')\n\n  return {\n    draw(seconds, width, height) {\n      // The broad, soft bands do not need a full-device-pixel backing buffer.\n      const scale = Math.min(1, 640 / Math.max(width, height))\n      const w = Math.max(1, Math.round(width * scale))\n      const h = Math.max(1, Math.round(height * scale))\n      if (canvas.width !== w) canvas.width = w\n      if (canvas.height !== h) canvas.height = h\n      gl.viewport(0, 0, w, h)\n      gl.uniform2f(resolution, w, h)\n      gl.uniform1f(time, seconds)\n      gl.drawArrays(gl.TRIANGLES, 0, 3)\n    },\n    destroy() {\n      gl.clearColor(0, 0, 0, 0)\n      gl.clear(gl.COLOR_BUFFER_BIT)\n      gl.disableVertexAttribArray(position)\n      gl.bindBuffer(gl.ARRAY_BUFFER, null)\n      gl.useProgram(null)\n      gl.deleteBuffer(triangle)\n      gl.deleteProgram(program)\n      // Drop the backing buffer as well, while allowing the same canvas to resume.\n      canvas.width = canvas.height = 1\n    },\n  }\n}\n\n\nlet light=createSilkLight(canvas)\ncanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();light=null;sync()})\ncanvas.addEventListener('webglcontextrestored',()=>{light=createSilkLight(canvas);sync()})\nfunction draw(ms){\n  document.body.classList.toggle('fallback',!light)\n  light?.draw(5+ms/1000,innerWidth,innerHeight)\n}\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/001-silk-light/demo.html",
+      "coverUrl": "./vault/001-silk-light/media/cover.png",
+      "referenceUrls": [
+        "./vault/001-silk-light/media/cover.png"
+      ]
+    },
+    {
+      "id": "002-water-caustics",
+      "index": "002",
+      "title": "流体水波焦散光丝",
+      "subtitle": "Water Caustics",
+      "category": "motion",
+      "subType": "procedural-light",
+      "tags": [
+        "水下",
+        "焦散",
+        "流体",
+        "光丝"
+      ],
+      "techStack": [
+        "Canvas 2D",
+        "Voronoi"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 0.96,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "Myweb / src/garden/waterCaustics.ts",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#021623",
+        "#09546A",
+        "#B7EEF7",
+        "#F5FFFF"
+      ],
+      "modelHint": "Canvas 2D + Voronoi",
+      "params": [
+        {
+          "key": "水流方向",
+          "value": "斜向约 26°"
+        },
+        {
+          "key": "光斑形态",
+          "value": "顺流拉长约三成"
+        },
+        {
+          "key": "光丝层级",
+          "value": "主丝明亮，副丝细淡间断"
+        }
+      ],
+      "notes": "### 目标效果\n像从泳池底部看日光。斜向水流牵着一片片亮纹，光丝时而汇聚，时而融回蓝绿的暗水里。\n\n### 核心思路\n水面起伏把光聚到相邻亮斑的交界处。先沿水流拉长光斑，再用大幅缓弯带动整片水、小幅波动揉开局部直边。让细副丝在主丝旁短暂出现，眼睛就能追到光在水里聚散的过程。\n\n### 踩坑与反面案例\n- 每条边都笔直、等亮、首尾相接，远看就像龟壳。先打弯轮廓，再让几块暗水跨过边界，截断闭合的多边形。\n- 两层亮线直接相加，交点会变成一串白结。主丝越亮，留给副丝的亮度越少，交点才能看出细微分叉。\n\n### 适配与微调方向\n做安静背景，放大单片光斑、减少可见交点。做盛夏晴水，缩窄亮芯并增加局部明暗反差。浅沙底改用青蓝灰投影，保留暖色底光。\n",
+      "prompt": "做一片有斜向水流的蓝绿浅水焦散。\n让细光丝随水波弯曲，在暗水中断续浮现。\n\n先用大弧线定水势，再让短波轻揉局部轮廓。主光丝勾出水波交界，细副丝错开半个光斑，偶尔与主丝汇合。\n\n检查这三点\n- 水势斜约 26°，光斑顺流拉长约三成。\n- 同一片亮纹会缓慢收紧、舒展，邻近亮纹的变化略有先后。\n- 暗区能截断部分轮廓，最亮的交点仍可分辨两道光丝。\n\n避免龟甲状多边形、等粗白网、交点闪爆和整屏同步脉动。减少动态时保留疏密分明的静帧。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>流体水波焦散光丝</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\nbody[data-bg=dark]{background:radial-gradient(ellipse at 26% 15%,#12677b,#063147 51%,#021623)}\ncanvas{filter:brightness(1.22) drop-shadow(0 0 9px #84faff99)}\n[data-bg=paper] canvas{filter:brightness(.32) saturate(2)}\n</style>\n<body><canvas></canvas>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'dark'\nlet clock=0, raf=0, last=null\nfunction tick(now){\n  if(document.hidden || motion.matches) return\n  const dt=last===null?0:Math.min(80,now-last)\n  last=now\n  clock+=dt\n  draw(clock,dt)\n  raf=requestAnimationFrame(tick)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  document.body.dataset.bg=bg\n  if(document.hidden) return\n  draw(clock,0)\n  if(!motion.matches) raf=requestAnimationFrame(tick)\n}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\nlet waterCausticsWidth = 160\nlet waterCausticsHeight = 126\n\nconst frameInterval = 1000 / 28\nconst flowAngle = 26 * Math.PI / 180\nconst flowCos = Math.cos(flowAngle)\nconst flowSin = Math.sin(flowAngle)\nconst acrossFlowCells = 2.9\nconst alongFlowCells = acrossFlowCells / 1.35\n// Covers both warped sampling domains, including their neighboring cells.\nconst firstSeedCell = -4\nconst seedStride = 9\nconst seedCount = seedStride ** 2\n\nfunction seedValue(column, row, salt) {\n  const hash = Math.sin(column * 127.1 + row * 311.7 + salt * 74.7) * 43758.5453\n  return hash - Math.floor(hash)\n}\n\nconst seeds = Array.from({ length: seedCount }, (_, index) => {\n  const column = index % seedStride + firstSeedCell\n  const row = Math.floor(index / seedStride) + firstSeedCell\n  return {\n    x: column + .28 + .44 * seedValue(column, row, 1),\n    y: row + .28 + .44 * seedValue(column, row, 2),\n    phase: 2 * Math.PI * seedValue(column, row, 3),\n    speed: .22 + .18 * seedValue(column, row, 4),\n  }\n})\nconst seedX = new Float64Array(seedCount)\nconst seedY = new Float64Array(seedCount)\n\nfunction patchMask(x, y, t) {\n  const broad = .5 + .5 * Math.sin(6.9 * x + 4.1 * y - .17 * t)\n  const cross = .5 + .5 * Math.cos(4.7 * x - 8.3 * y + .13 * t)\n  const detail = .5 + .5 * Math.sin(3.7 * y - 10.1 * x + .09 * t)\n  const illumination = .58 * broad + .27 * cross + .15 * detail\n  return .14 + .86 * illumination ** 1.6\n}\n\nfunction ridgeLight(x, y, falloff) {\n  const column = Math.floor(x) - firstSeedCell - 1\n  const row = Math.floor(y) - firstSeedCell - 1\n  let nearest = Infinity\n  let nextNearest = Infinity\n  // The two nearest seeds determine the ridge between neighboring cells.\n  for (let offset = 0; offset < 3; offset++) {\n    const first = (row + offset) * seedStride + column\n    for (let i = first; i < first + 3; i++) {\n      const dx = x - seedX[i]\n      const dy = y - seedY[i]\n      const distance = dx * dx + dy * dy\n      if (distance < nearest) {\n        nextNearest = nearest\n        nearest = distance\n      } else if (distance < nextNearest) {\n        nextNearest = distance\n      }\n    }\n  }\n  const gap = Math.sqrt(nextNearest) - Math.sqrt(nearest)\n  return Math.max(0, 1 - falloff * gap) ** 3\n}\n\nfunction paintWaterCaustics(pixels, seconds) {\n  for (let i = 0; i < seedCount; i++) {\n    const { x, y, phase, speed } = seeds[i]\n    const angle = phase + speed * seconds\n    seedX[i] = x + .15 * Math.cos(angle)\n    seedY[i] = y + .11 * Math.sin(angle)\n  }\n\n  for (let y = 0, index = 0; y < waterCausticsHeight; y++) {\n    const v = (y + .5) / waterCausticsHeight\n    const centeredY = (v - .5) * waterCausticsHeight / Math.max(waterCausticsWidth,waterCausticsHeight)\n    for (let x = 0; x < waterCausticsWidth; x++, index += 4) {\n      const u = (x + .5) / waterCausticsWidth\n      const centeredX = (u - .5) * waterCausticsWidth / Math.max(waterCausticsWidth,waterCausticsHeight)\n      let px = alongFlowCells * (flowCos * centeredX + flowSin * centeredY)\n      let py = acrossFlowCells * (flowCos * centeredY - flowSin * centeredX)\n\n      // Each wave bends the domain perpendicular to its phase gradient.\n      // The two broad shears form the main curl. A smaller, faster wave adds detail.\n      const sweep = .29 * Math.sin(.9 * px + 2.5 * py + .23 * seconds)\n      px += .94 * sweep\n      py -= .34 * sweep\n      const cross = .16 * Math.sin(-2.1 * px + 1.4 * py - .19 * seconds + .8)\n      px += .55 * cross\n      py += .83 * cross\n      const ripple = .18 * Math.sin(3.7 * px - 3.3 * py - .31 * seconds + 1.7)\n      px -= .67 * ripple\n      py -= .75 * ripple\n\n      const primary = ridgeLight(px, py, 3.8)\n      const secondary = .32 * ridgeLight(px + .53, py - .47, 5.4)\n      const light = (primary + (1 - primary) * secondary) * patchMask(u, v, seconds)\n      pixels[index] = 183 + 62 * light\n      pixels[index + 1] = 238 + 17 * light\n      pixels[index + 2] = 247 + 8 * light\n      pixels[index + 3] = 255 * light\n    }\n  }\n}\n\n\nconst ctx=canvas.getContext('2d')\nlet pixels,next=0\nfunction draw(ms,dt){\n  if(dt && ms<next) return\n  next=ms+frameInterval-(ms%frameInterval)\n  const scale=Math.min(1,340/Math.max(innerWidth,innerHeight))\n  const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale))\n  if(!pixels || w!==canvas.width || h!==canvas.height){\n    waterCausticsWidth=canvas.width=w\n    waterCausticsHeight=canvas.height=h\n    pixels=ctx.createImageData(w,h)\n  }\n  paintWaterCaustics(pixels.data,ms/1000+9)\n  ctx.putImageData(pixels,0,0)\n}\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/002-water-caustics/demo.html",
+      "coverUrl": "./vault/002-water-caustics/media/cover.png",
+      "referenceUrls": [
+        "./vault/002-water-caustics/media/cover.png"
+      ]
+    },
+    {
+      "id": "003-pointer-water-ripple",
+      "index": "003",
+      "title": "鼠标水波扭曲与拖尾",
+      "subtitle": "Refracted Wake",
+      "category": "motion",
+      "subType": "interaction",
+      "tags": [
+        "指针",
+        "拖尾",
+        "折射",
+        "位移场"
+      ],
+      "techStack": [
+        "WebGL1",
+        "GLSL",
+        "JavaScript",
+        "Canvas 2D"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 1.38,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "Myweb / src/garden/pointerTrail.ts + scene.ts + shaders.ts",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#011C22",
+        "#09615F",
+        "#8EEEDF"
+      ],
+      "modelHint": "WebGL1 + GLSL",
+      "params": [
+        {
+          "key": "影响半径",
+          "value": "约为画面高度的八分之一"
+        },
+        {
+          "key": "拖尾平复时长",
+          "value": "约 2.2 秒"
+        },
+        {
+          "key": "自动缓游",
+          "value": "停手 2.4 秒后渐入"
+        }
+      ],
+      "notes": "### 目标效果\n指尖像轻轻压进水面。划过时，已有的细光纹向内弯，顺着手势拖出一道短暂的折射痕，松手后从尾端逐渐舒展。\n\n### 核心思路\n把触点和走过的路径分开看。触点负责浅凹，路径保留水流方向和划过的先后顺序。让原有水纹沿这条路径偏折，纹路在两侧仍然接得上。越早划过的地方越先恢复，尾巴就有了长度和轻重。\n\n### 踩坑与反面案例\n- 在同一处反复画圈，若每次都累加推力，水纹很快会卷成漩涡。重叠处只保留当下更强的一次，触点附近再减弱旧拖尾。\n- 从自动缓游切到手动时，直接连接两个位置会突然划穿整屏。接管时断开旧路径，让上一段自然平复。\n- 逐像素重算整张水面会拖慢跟手反馈。只记录小范围的推力变化，把整幅水纹的折射交给显卡。\n\n### 适配与微调方向\n做阅读背景，先减小凹陷深度，再缩短尾迹。想要更强的划水感，稍微放宽受力范围，保留重复划动的强度上限。浅底改用青墨细纹，靠弯折表达水感。\n",
+      "prompt": "让指针轻压深青水面，带弯细密的光纹。\n沿划动方向留下一道会自行平复的折射尾迹。\n\n让两组疏密不同的波纹缓慢交错。接触点浅浅内凹，周围光泽顺着纹路转折，鼠标和触控共用同一种手感。\n\n用四个动作验收\n- 移入立即接管自动缓游，新旧位置之间没有连线。\n- 快划时轨迹连续，影响半径约为画面高度的八分之一。\n- 原地反复绕圈，凹陷深度有上限。停手后尾迹约 2.2 秒平复。\n- 停手 2.4 秒后缓游柔和恢复，切底色时水流不断。\n\n禁止叠出漩涡、实色笔刷、发光鼠标球或拖尾跳段。减少动态时展示带折射的静帧，页面隐藏时停绘。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>鼠标水波扭曲与拖尾</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\ncanvas{touch-action:none}[data-bg=grid] canvas{opacity:.77}\n</style>\n<body><canvas></canvas>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'dark'\nlet clock=0, raf=0, last=null\nfunction tick(now){\n  if(document.hidden || motion.matches) return\n  const dt=last===null?0:Math.min(80,now-last)\n  last=now\n  clock+=dt\n  draw(clock,dt)\n  raf=requestAnimationFrame(tick)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  document.body.dataset.bg=bg\n  if(document.hidden) return\n  draw(clock,0)\n  if(!motion.matches) raf=requestAnimationFrame(tick)\n}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\n/** A bounded, persistent displacement field. It never changes image opacity or color. */\nconst width = 128\nconst height = 80\nconst lifetime = 2200\nconst radius = .125\nconst fade = (age) => Math.max(0, 1 - Math.max(0, age) / lifetime) ** .8\n\nfunction createPointerTrail() {\n  const data = new Uint8Array(width * height * 4)\n  const dx = new Float32Array(width * height)\n  const dy = new Float32Array(width * height)\n  const born = new Float64Array(width * height).fill(-Infinity)\n  let previous = null\n  let aspect = 1\n  let activeUntil = -Infinity\n  let version = 0\n  const clear = () => {\n    previous = null\n    activeUntil = -Infinity\n    dx.fill(0); dy.fill(0); born.fill(-Infinity)\n    for (let i = 0; i < data.length; i += 4) {\n      data[i] = 128; data[i + 1] = 128; data[i + 2] = 0; data[i + 3] = 255\n    }\n    version++\n  }\n  clear()\n  return {\n    width, height, data,\n    get version() { return version },\n    setAspect(next) {\n      const value = Math.max(.25, Math.min(4, next))\n      if (value !== aspect) { aspect = value; clear() }\n    },\n    move(x, y, time) {\n      if (!previous || time - previous.time > 180) { previous = { x, y, time }; return }\n      if (Math.hypot((x - previous.x) * aspect, y - previous.y) < .001) return\n      const startX = previous.x * aspect, startY = previous.y\n      const pathX = x * aspect - startX, pathY = y - startY\n      const lengthSquared = pathX * pathX + pathY * pathY\n      const length = Math.sqrt(lengthSquared)\n      // Rasterize only the swept capsule, bounded by this fixed 10,240-cell field.\n      const minX = Math.max(0, Math.floor((Math.min(x, previous.x) - radius / aspect) * width))\n      const maxX = Math.min(width - 1, Math.ceil((Math.max(x, previous.x) + radius / aspect) * width))\n      const minY = Math.max(0, Math.floor((Math.min(y, previous.y) - radius) * height))\n      const maxY = Math.min(height - 1, Math.ceil((Math.max(y, previous.y) + radius) * height))\n      for (let row = minY; row <= maxY; row++) for (let column = minX; column <= maxX; column++) {\n        const px = (column + .5) / width * aspect - startX, py = (row + .5) / height - startY\n        const along = Math.max(0, Math.min(1, (px * pathX + py * pathY) / lengthSquared))\n        const offsetX = px - pathX * along, offsetY = py - pathY * along\n        const distance = Math.hypot(offsetX, offsetY)\n        if (distance >= radius) continue\n        const t = distance / radius\n        const weight = 1 - t * t * (3 - 2 * t)\n        // Inward displacement with a small directional drag; no accumulating force.\n        const vx = -offsetX / Math.max(distance, .006) * .82 + pathX / length * .30\n        const vy = -offsetY / Math.max(distance, .006) * .82 + pathY / length * .30\n        const cap = Math.max(1, Math.hypot(vx, vy))\n        const nextX = vx / cap * weight, nextY = vy / cap * weight\n        const index = row * width + column\n        const currentStrength = Math.hypot(dx[index], dy[index]) * fade(time - born[index])\n        if (Math.hypot(nextX, nextY) >= currentStrength) {\n          dx[index] = nextX; dy[index] = nextY; born[index] = time\n        }\n      }\n      activeUntil = time + lifetime\n      previous = { x, y, time }\n    },\n    sample(time) {\n      if (activeUntil === -Infinity) return data\n      let changed = false\n      for (let index = 0; index < born.length; index++) {\n        if (born[index] === -Infinity) continue\n        const strength = fade(time - born[index])\n        if (!strength) born[index] = -Infinity\n        const red = 128 + Math.round(dx[index] * strength * 127)\n        const green = 128 + Math.round(dy[index] * strength * 127)\n        const offset = index * 4\n        if (data[offset] !== red || data[offset + 1] !== green) {\n          data[offset] = red; data[offset + 1] = green; changed = true\n        }\n      }\n      if (changed) version++\n      if (time >= activeUntil) activeUntil = -Infinity\n      return data\n    },\n    breakPath() { previous = null },\n    clear,\n  }\n}\n\nconst trail=createPointerTrail()\nfunction route(ms){\n  const t=ms/1000\n  return [.5+.34*Math.sin(t*.78),.5+.185*Math.sin(1.56*t+.5)]\n}\nfunction seedWake(ms){\n  trail.clear()\n  for(let i=ms-2200;i<=ms;i+=20) trail.move(...route(i),i)\n}\nfunction waterRenderer(gl){\n  const program=gl.createProgram()\n  function attach(type,source){\n    const shader=gl.createShader(type)\n    gl.shaderSource(shader,source)\n    gl.compileShader(shader)\n    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))\n    gl.attachShader(program,shader)\n    gl.deleteShader(shader)\n  }\n  attach(gl.VERTEX_SHADER,`\n    attribute vec2 position;\n    varying mediump vec2 uv;\n    void main(){\n      uv=position*vec2(.5,-.5)+.5;\n      gl_Position=vec4(position,0.,1.);\n    }`)\n  attach(gl.FRAGMENT_SHADER,`\n    #ifdef GL_FRAGMENT_PRECISION_HIGH\n    precision highp float;\n    #else\n    precision mediump float;\n    #endif\n    varying mediump vec2 uv;\n    uniform sampler2D field;\n    uniform vec2 center;\n    uniform float aspect,t,power,paper;\n    void main(){\n      vec2 scale=vec2(aspect,1.);\n      vec2 delta=(uv-center)*scale;\n      float d=length(delta);\n      vec2 drag=(texture2D(field,uv).rg*255.-128.)*(.056/127.);\n      drag*=1.-power*(1.-smoothstep(.06,.15,d));\n      vec2 dent=-.020*power*(1.-smoothstep(.016,.108,d))*delta/max(d,.004);\n      vec2 pos=(uv-.5)*scale+drag+dent;\n      float x=pos.x,y=pos.y;\n      float l=sin(7.*x+4.*y+t),m=cos(13.*y-6.*x-t);\n      float p=y+.074*l+.019*m+.008*sin(32.*x+17.*y+t);\n      float q=x+.055*m+.03*l;\n      float line=abs(sin(75.*p+sin(14.*q)));\n      float mesh=abs(sin(45.*q+3.*p));\n      float light=.5+.5*cos(10.*p-4.*q+t);\n      float wake=min(1.,length(drag)*24.+power*exp(-500.*d*d));\n      float gleam=exp(-line*10.)*(.27+.68*light+wake)+exp(-mesh*14.)*.21;\n      float e=clamp((.12+.09*l+.08*m+.09*light+gleam*.69+wake*(.25+.18*sin(245.*p)))*\n                    max(.32,1.-.95*((uv.x-.48)*(uv.x-.48)+y*y)),0.,1.);\n      vec3 deep=vec3(2.+180.*e*e,26.+224.*e,33.+198.*e);\n      vec3 ink=vec3(249.,248.,242.)-vec3(212.,128.,124.)*e;\n      gl_FragColor=vec4(mix(deep,ink,paper)/255.,1.);\n    }`)\n  gl.linkProgram(program)\n  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))\n  gl.useProgram(program)\n  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())\n  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)\n  const pos=gl.getAttribLocation(program,'position')\n  gl.enableVertexAttribArray(pos)\n  gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0)\n  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())\n  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR)\n  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE)\n  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null)\n  const u={}\n  for(const key of ['center','t','aspect','power','paper','field']) u[key]=gl.getUniformLocation(program,key)\n  gl.uniform1i(u.field,0)\n  let version=-1\n  return ms=>{\n    if(version!==trail.version){\n      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,trail.data)\n      version=trail.version\n    }\n    gl.viewport(0,0,canvas.width,canvas.height)\n    gl.uniform2f(u.center,cx,cy)\n    gl.uniform1f(u.t,ms*.00036%(2*Math.PI))\n    gl.uniform1f(u.aspect,canvas.width/canvas.height)\n    gl.uniform1f(u.power,power)\n    gl.uniform1f(u.paper,bg==='paper'?1:0)\n    gl.drawArrays(gl.TRIANGLES,0,3)\n  }\n}\nfunction fallback(ctx){\n  // Stroke displaced contours directly at field resolution.\n  return ms=>{\n    const paper=bg==='paper'\n    ctx.fillStyle=paper?'#faf8f0':'#05262f'\n    ctx.fillRect(0,0,width,height)\n    ctx.strokeStyle=paper?'#438c9566':'#89eddc77'\n    ctx.lineWidth=.6\n    ctx.beginPath()\n    for(let y=0;y<height;y+=3){\n      for(let x=0;x<width;x++){\n        const i=(y*width+x)*4\n        const X=x+(trail.data[i]-128)*.04\n        const Y=y+(trail.data[i+1]-128)*.04+3*Math.sin(x*.08+y*.1+ms*.00036)\n        if(x)ctx.lineTo(X,Y)\n        else ctx.moveTo(X,Y)\n      }\n    }\n    ctx.stroke()\n  }\n}\nconst gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false})\nlet paint=gl?waterRenderer(gl):fallback(canvas.getContext('2d'))\nlet manual=false,cx=.5,cy=.5,until=-1,power=1,aspect=0\nfunction steer(e){\n  if(motion.matches || document.hidden)return\n  if(!manual)trail.breakPath()\n  manual=true\n  until=clock+2400\n  cx=e.clientX/innerWidth\n  cy=e.clientY/innerHeight\n  power=1\n}\ncanvas.addEventListener('pointerenter',steer)\ncanvas.addEventListener('pointermove',steer)\ncanvas.addEventListener('pointerdown',steer)\ncanvas.addEventListener('pointerleave',()=>trail.breakPath())\ncanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(raf)})\ncanvas.addEventListener('webglcontextrestored',()=>{paint=waterRenderer(gl);sync()})\nfunction draw(ms,dt){\n  const scale=Math.min(devicePixelRatio||1,1600/Math.max(1,innerWidth,innerHeight))\n  const w=gl?Math.max(1,Math.round(innerWidth*scale)):width\n  const h=gl?Math.max(1,Math.round(innerHeight*scale)):height\n  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}\n  const ratio=innerWidth/Math.max(1,innerHeight)\n  if(aspect!==ratio){\n    aspect=ratio\n    trail.setAspect(ratio)\n    if(!manual)seedWake(ms)\n  }\n  if(manual && ms>=until){manual=false;trail.breakPath();power=0}\n  if(!manual){\n    ;[cx,cy]=route(ms)\n    power=Math.min(1,power+dt/450)\n  }else power=Math.min(1,(until-ms)/450)\n  if(dt && (manual||power>0))trail.move(cx,cy,ms)\n  trail.sample(ms)\n  paint(ms)\n}\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/003-pointer-water-ripple/demo.html",
+      "coverUrl": "./vault/003-pointer-water-ripple/media/cover.png",
+      "referenceUrls": [
+        "./vault/003-pointer-water-ripple/media/cover.png"
+      ]
+    },
+    {
+      "id": "004-cylinder-scroll-text",
+      "index": "004",
+      "title": "3D 圆柱滚筒逐行视差文字",
+      "subtitle": "The Reading Cylinder",
+      "category": "motion",
+      "subType": "typography",
+      "tags": [
+        "文字",
+        "视差",
+        "滚轮",
+        "虚焦"
+      ],
+      "techStack": [
+        "CSS 3D",
+        "JavaScript"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 0.9,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "Myweb / src/hooks/heroReadingEffects.ts + useHeroReading.ts + styles/hero-reading.css + garden/readingDefocus.ts",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#101013",
+        "#E5E5DA",
+        "#D5F591"
+      ],
+      "modelHint": "CSS 3D + JavaScript",
+      "params": [
+        {
+          "key": "阅读焦点",
+          "value": "中央正视，两端渐虚"
+        },
+        {
+          "key": "边缘倾角",
+          "value": "上下反向，最大约 44°"
+        },
+        {
+          "key": "滚动余势",
+          "value": "约 0.36 秒收稳"
+        },
+        {
+          "key": "局部虚焦",
+          "value": "约 0.18 秒进入、0.38 秒释放"
+        }
+      ],
+      "notes": "### 目标效果\n滚动时，文字像印在一只横放的圆筒上，逐行转到眼前。视线停在中央就能读下去，上下行自然退进虚焦里。\n\n### 核心思路\n把每一行看作贴在筒面的一条纸带。中央一行离人最近，正对视线。上下两侧朝相反方向倾斜，越靠边退得越深，行距也随透视收紧。滚得越快，邻行之间的跟随差越清楚，停下后很快对齐。\n\n### 踩坑与反面案例\n- 只让整段文字上下移动，再盖一层渐隐，仍然像平面字幕。先关掉模糊和残影，确认上下两端能看出弧度，再恢复虚焦。\n- 把速度残影常驻在中间会让细笔画重影。停滚就收掉残影，指针虚焦也只覆盖邻近几个字。\n\n### 适配与微调方向\n长文可减小两端倾角、扩大中央清晰区。章节标题可加深边缘后退感。浅底把残影换成低透明度墨色，先用最细的中文字检查重影。\n",
+      "prompt": "把多行文字排在横向圆筒表面。\n滚动时逐行转入中央焦点，上下两端向后隐去。\n\n每行根据离中心的距离独立转动和后退。快滚时增加轻微错位和残影。让滚轮与进度条控制同一段行程，手动输入即接管演示。\n\n对照四个手感基准\n- 中央行正对读者，字形完整、字距稳定。\n- 上下边缘反向倾斜，最大约 44°，越远越虚。\n- 停滚约 0.36 秒后错位收稳，文字无重影。\n- 指针附近约 0.18 秒进入虚焦，移开约 0.38 秒恢复。\n\n禁止整段平移冒充滚筒、全屏失焦或停滚回弹。减少动态时以清晰排版保留阅读入口。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>3D 圆柱滚筒逐行视差文字</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\n\nbody[data-bg=dark]{background:radial-gradient(ellipse at center,#24242b,#09090c 78%)}\nbody{--accent:#d5f591;--x:-400px;--y:-400px;--power:0}\n[data-bg=paper]{--accent:#436118}\nheader,footer{position:absolute;left:6%;right:6%;display:flex;align-items:center;justify-content:space-between;font:clamp(8px,2.5vmin,11px) monospace;letter-spacing:.12em}\nheader{top:5%;padding-bottom:1.5vh;border-bottom:1px solid #8886}\nfooter{bottom:4%;gap:5%}\ninput{width:100%;height:20px;background:transparent;appearance:none;cursor:ew-resize;accent-color:var(--accent)}\ninput::-webkit-slider-runnable-track{height:2px;background:#8889}\ninput::-webkit-slider-thumb{appearance:none;background:var(--accent);width:14px;height:14px;border-radius:50%;margin-top:-6px}\nmain{position:absolute;inset:13% 0;overflow:hidden;mask-image:linear-gradient(transparent,black 22% 71%,transparent)}\nsection{position:absolute;inset:0;mask-image:radial-gradient(ellipse 100px 60px at var(--x) var(--y),rgba(0,0,0,calc(1 - var(--power))),black)}\nsection+section{filter:blur(4px);mask-image:radial-gradient(ellipse 100px 60px at var(--x) var(--y),rgba(0,0,0,var(--power)),transparent);pointer-events:none}\ndiv{position:absolute;width:100%;text-align:center;font:italic min(13vw,10vh)/1 'Times New Roman',serif;letter-spacing:-.055em;white-space:nowrap}\ndiv:nth-child(even){font: bold min(10vw,8.2vh)/1 Arial;letter-spacing:-.065em;text-transform:uppercase}\ni{position:absolute;top:50%;left:4%;width:9px;height:1px;background:var(--accent)}\ni+i{left:auto;right:4%}\n\n</style>\n<body><header><b>04 / CYLINDER</b><span>逐行阅读</span></header>\n<main><section></section><section aria-hidden=\"true\"></section></main><i></i><i></i>\n<footer><output>50%</output><input aria-label=\"滚动进度\" type=\"range\" min=\"0\" max=\"1000\" value=\"500\"><span>100</span></footer>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'dark'\nlet clock=0, raf=0, last=null\nfunction tick(now){\n  if(document.hidden || motion.matches) return\n  const dt=last===null?0:Math.min(80,now-last)\n  last=now\n  clock+=dt\n  draw(clock,dt)\n  raf=requestAnimationFrame(tick)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  document.body.dataset.bg=bg\n  if(document.hidden) return\n  draw(clock,0)\n  if(!motion.matches) raf=requestAnimationFrame(tick)\n}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\nconst clamp = (v, low, high) => Math.max(low, Math.min(high, v))\nconst radians = (degrees) => degrees * Math.PI / 180\nconst readingPerspective = 420\nconst readingVelocityLimit = .95\nconst readingVelocitySettleMs = 360\n\nfunction readingArc(position) {\n  const offset = clamp((position - .5) * 2, -1, 1)\n  return { angle: offset === 0 ? 0 : -44 * offset, depth: offset === 0 ? 0 : -72 * offset * offset }\n}\nfunction readingStagger(position, velocity) {\n  if (velocity === 0 || position === .5) return 0\n  const offset = clamp((position - .5) * 2, -1, 1)\n  return 18 * offset * clamp(velocity / readingVelocityLimit, -1, 1)\n}\n/** Finite smooth tail: no persistent RAF or almost-transparent shadow at rest. */\nfunction decayVelocity(velocity, elapsed) {\n  const t = clamp(elapsed / readingVelocitySettleMs, 0, 1)\n  return velocity * (1 - t) ** 2\n}\nfunction readingEcho(velocity) {\n  const power = clamp(Math.abs(velocity) / readingVelocityLimit, 0, 1)\n  if (power < .001) return ''\n  const near = (6 * power).toFixed(2), nearAlpha = (.38 * power).toFixed(4)\n  const far = (16 * power).toFixed(2), farAlpha = (.20 * power).toFixed(4)\n  return [\n    `0 ${near}px 2px rgba(229, 229, 218, ${nearAlpha})`,\n    `0 -${near}px 2px rgba(229, 229, 218, ${nearAlpha})`,\n    `0 ${far}px 6px rgba(229, 229, 218, ${farAlpha})`,\n    `0 -${far}px 6px rgba(229, 229, 218, ${farAlpha})`,\n  ].join(', ')\n}\n\nconst slider=document.querySelector('input'),meter=document.querySelector('output')\nconst words=['Beyond','distance','A letter','unfolds','In the','silence','Between','the lines','Gravity','of light','A quiet','rotation','Through','the page','Into air']\nconst layers=[...document.querySelectorAll('section')].map(section=>words.map(word=>{\n  const line=document.createElement('div')\n  line.textContent=word\n  section.append(line)\n  return line\n}))\nlet progress=.5,manual=false,velocity=0,changed=0,focus=0,hover=false\nfunction move(value){\n  manual=true\n  const p=clamp(value,0,1)\n  velocity=clamp((p-progress)*innerHeight/Math.max(16,Math.min(60,clock-changed)),-.95,.95)\n  changed=clock\n  progress=p\n  if(!document.hidden) draw(clock,0)\n}\nslider.addEventListener('input',()=>move(slider.valueAsNumber/1000))\nslider.addEventListener('pointerdown',()=>{manual=true})\nwindow.addEventListener('wheel',e=>{\n  e.preventDefault()\n  move(progress+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)/1800)\n},{passive:false})\nconst stage=document.querySelector('main')\nstage.onpointermove=e=>{\n  hover=true\n  document.body.style.setProperty('--x',e.clientX+'px')\n  document.body.style.setProperty('--y',e.clientY-stage.offsetTop+'px')\n}\nstage.onpointerleave=()=>hover=false\nfunction draw(ms,dt){\n  const reduced=motion.matches\n  if(!manual && !reduced) progress=.5+.46*Math.sin(ms/14500)\n  focus=reduced?0:clamp(focus+(hover?dt/180:-dt/380),0,1)\n  document.body.style.setProperty('--power',focus)\n  const speed=reduced?0:decayVelocity(velocity,ms-changed)\n  const echo=readingEcho(speed).replaceAll('229, 229, 218',bg==='paper'?'24, 46, 46':'229, 229, 218')\n  slider.value=Math.round(progress*1000)\n  meter.value=Math.round(progress*100)+'%'\n  words.forEach((word,i)=>{\n    const pos=.5+(i-progress*(words.length-1))/7\n    const arc=readingArc(pos)\n    const edge=clamp(Math.max((.18-pos)/.275,(pos-.78)/.36),0,1)\n    for(const layer of layers){\n      const s=layer[i].style\n      s.display=pos<-.15||pos>1.15?'none':'block'\n      s.top=pos*100+'%'\n      s.transform='translateY(-50%) perspective(420px) translate3d(0,'+readingStagger(pos,speed)+'px,'+arc.depth+'px) rotateX('+arc.angle+'deg)'\n      s.textShadow=echo\n      s.filter='blur('+5*edge*edge*(3-2*edge)+'px)'\n      s.opacity=1-.8*Math.abs(2*pos-1)**1.5\n    }\n  })\n}\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/004-cylinder-scroll-text/demo.html",
+      "coverUrl": "./vault/004-cylinder-scroll-text/media/cover.png",
+      "referenceUrls": [
+        "./vault/004-cylinder-scroll-text/media/cover.png"
+      ]
+    },
+    {
+      "id": "005-brutal-editorial-qa",
+      "index": "005",
+      "title": "粗野主义编辑部审稿风",
+      "subtitle": "Design Proof",
+      "category": "style",
+      "skillName": "visual-style-brutalism",
+      "subType": "editorial-system",
+      "tags": [
+        "审稿",
+        "批注",
+        "硬边框",
+        "语义配色"
+      ],
+      "techStack": [
+        "CSS Variables",
+        "Design Rules"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "paper",
+      "aspectRatio": 0.84,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "visual-style-brutalism / SKILL.md + references/style-dna.md",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#161614",
+        "#F3F1E6",
+        "#FF542B"
+      ],
+      "modelHint": "CSS Variables + Design Rules",
+      "params": [
+        {
+          "key": "结构",
+          "value": "主框 1.5–3px，内部细线"
+        },
+        {
+          "key": "圆角",
+          "value": "0–4px"
+        },
+        {
+          "key": "配色",
+          "value": "从当前品牌提取，确认后映射 5–8 色"
+        },
+        {
+          "key": "报告焦点",
+          "value": "最多一处大色块，批注与卡片同选"
+        }
+      ],
+      "notes": "## 1. 风格 DNA\n**高对比审稿室**。校样摊在桌上，分栏暴露，编号把墨迹与意见连在一起。大标题传达鲜明判断，稳定网格让人迅速核对细节。\n适合设计走查、审计报告、视觉方向板与实验专题。长时间操作的后台、低刺激公共服务和柔和消费品牌慎用。\n\n## 2. 设计语法\n### 空间与阅读顺序\n上下版块共用分栏线，允许局部非对称。纸面不透明，主框 1.5–3px，圆角 0–4px。内层用细线与留白，轻网格只辅助定位。\n1. 结论或当前问题用紧行高重衬线或压缩黑体。\n2. 检查对象、问题标题和主操作共用第二层，功能名中文优先。\n3. 正文用系统无衬线，字段用加字距等宽小字，编号用块状重字。\n### 语义 Token\n从当前对象提取品牌色、底色与明暗关系。同一组件试排品牌忠实、编辑校准、黑墨主导中的 2–3 套，用户确认后控制在 5–8 色。\n| Token | 角色与使用范围 |\n| --- | --- |\n| `--ink-main` | 主墨，正文、框线与默认编号 |\n| `--surface-base` | 全页纸色 |\n| `--surface-panel` | 问题卡与反色文字 |\n| `--surface-muted` | 检查对象衬底，压低次要区域 |\n| `--accent-mark` | 批注、选中与警示 |\n| `--accent-critical` | 最高风险，优先与批注同源 |\n| `--grid-line` | 辅助网格和细分隔 |\n| `--text-muted` | 元信息和次要说明 |\n交互短促机械，悬停反色或加下划线，焦点描边。去掉动画后仍能辨认当前项。\n\n## 3. UI 转译规则\n- **外壳与标题**用硬面板分开证据和意见。页眉放大结论，日期与计数拆成小印章。报告最多一处大面积强调色。\n- **导航与筛选**用矩形分段，选中时墨底纸字。主按钮同选中态，次按钮留白描边，警示操作才填批注色。\n- **卡片与批注**逐项同号。默认墨底浅字，选中点换批注底，同步点亮对应卡片侧条，避开证据主体。\n- **等级与表单**用文字配合反差。P0 强色实底，P1 墨底，P2 空心。风险规范另有要求时再加色。错误字段加下划线和说明。\n- **表格**加厚表头底线，行间细分隔，行操作直接露出。\n\n## 4. 场景模式\n| 场景 | 强度 | 重点 |\n| --- | --- | --- |\n| Report | 轻至中 | 走查默认，先证据后批注 |\n| Dashboard | 轻 | 硬网格，保留数据密度 |\n| Landing | 中至强 | 大标题与非对称分区 |\n| Poster | 强 | 允许大色面与实验构图 |\n| Presentation | 中 | 封面强，内页降级 |\n\n## 5. 反向约束与纠偏\n禁用玻璃、软阴影、粉彩渐变、装饰性 3D、随机污损与未确认的历史配色。\n- 太柔时撤掉胶囊与投影，强化外框和主墨反差。\n- 太吵时先撤统计区实底，再撤次层粗框，只让当前问题显色。\n- 像线框稿时恢复标题与字段的尺度差。难读时缩短卡片文案，恢复统一间距。\n\n## 6. 进化校准\n复核时从任一批注反查意见，再从卡片返回证据。若定位困难，先核对同号、同步选中和遮挡，再调整颜色。\n只记录反复出现的误读、可复用的组件修正或新增高频场景。用简短前后例说明效果，项目色值留在项目内。\n",
+      "prompt": "采用粗野主义编辑部审稿风。让页面像一张摊开的校样，裸露分栏、硬框和编号批注指明阅读路径。\n保留印刷稿的直接与尖锐，读者能从结论迅速定位到证据。\n从当前品牌提取 2–3 套候选，确认后映射主墨、纸面、工具灰和批注色。先读重型标题，再看对象与操作，最后读无衬线正文和等宽字段。主框 1.5–3px，内层细分隔，选中点与卡片同步反色。报告最多一处大面积提醒色。\n禁用历史项目配色、玻璃阴影、胶囊控件、全层粗框和弹性漂浮。\n本地 Skill：visual-style-brutalism\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>粗野主义编辑部审稿风</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\n\nbody{display:grid;place-items:center;font:clamp(10px,2.45vmin,18px)/1.35 monospace}\nmain{width:min(94vw,125vh,980px);background:var(--surface-base);color:var(--ink-main);padding:2vmin;border:3px solid}\nheader,nav,article,section{display:flex;align-items:center;justify-content:space-between}\nheader{border-bottom:3px solid;padding-bottom:1vmin}\nh1{font:1000 min(14vw,17vh)/.96 'Arial Black',Arial,sans-serif;letter-spacing:-.09em;margin:0}\nstrong{border:3px double;padding:.35em;transform:rotate(-7deg);font-size:3vmin;color:var(--accent-critical)}\nsection{height:clamp(92px,29vh,32vh);border-block:2px solid;background-color:var(--surface-muted);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:5vmin 5vmin;position:relative}\nfigure{margin:auto;width:76%;padding:1.4vmin max(5%,1.8em);background:var(--surface-panel);border:2px solid;display:grid;grid-template-columns:1fr auto;gap:1.2vmin;align-items:center}\nb{font:900 min(5vmin,4.6vw) Arial;letter-spacing:-.07em}\nsmall{color:var(--text-muted)}\nem{padding:.2em .4em;background:var(--ink-main);color:var(--surface-panel);font-style:normal}\nbutton{font:inherit;background:var(--surface-panel);color:inherit;border:2px solid var(--ink-main);cursor:pointer;padding:.34em .65em}\nbutton:hover,nav [aria-pressed=true],section button{background:var(--ink-main);color:var(--surface-panel)}\nsection button{position:absolute;border-radius:50%;width:2.5em;height:2.5em;padding:0;font-weight:bold}\nsection button[aria-pressed=true],mark{background:var(--accent-mark);color:var(--ink-main);outline:2px solid;outline-offset:2px}\nsection button:nth-of-type(1){left:8%;top:21%}\nsection button:nth-of-type(2){right:8%;top:20%}\nsection button:nth-of-type(3){right:8%;bottom:18%}\narticle{gap:3vmin;justify-content:start;min-height:16vh;padding:1vmin 2vmin;border-bottom:2px solid;background:var(--surface-panel)}\nmark{font:bold 4vmin monospace;padding:.3em}\nh2{margin:0 0 .2em;font:900 3.4vmin Arial}\nnav{padding-top:1.5vmin}\n@media(max-height:340px){article{min-height:20vh}section{height:24vh}h1{font-size:13vh}}\n\n</style>\n<body><main><header><span>审稿档案　/　票务</span><span>VOL. 05　　03 ISSUES</span></header>\n<header><h1>PROOF.</h1><strong>REVIEW</strong></header>\n<section aria-label=\"票面批注\"><figure><b>FORM / 26</b><small>12.14</small><small>上海 · 西岸</small><em>确认</em></figure>\n<button>01</button><button>02</button><button>03</button></section>\n<article aria-live=\"polite\"><mark></mark><div><h2></h2><span></span></div></article>\n<nav>配色试样<button>纸墨橙</button><button>蓝图黄</button><button>松绿粉</button></nav></main>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'paper'\nfunction sync(){document.body.dataset.bg=bg}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\n\nconst keys=['ink-main','surface-base','surface-panel','surface-muted','accent-mark','accent-critical','grid-line','text-muted']\nconst samples=[\n  '161614 F3F1E6 FFFFFA E6E4DA FF542B B52A08 C7C5BC 5B5A55',\n  '111B40 DCE7F9 F7FAFF CBD9F3 FFD426 253C9A A2B6DC 445077',\n  '062F29 E3F1E9 FCFFFD CCE4D8 FF8AB2 9C1948 A1C4B6 415A54'\n]\nconst issues=[\n  ['P1','票种缺失','标题旁补充「单日普通票」，便于核对入场权益。'],\n  ['P2','日期有歧义','票面补全年份与入场时段，跨年预售时仍可辨认。'],\n  ['P0','付款动作不明确','把「确认」改为「支付 ¥180」，提交前显示实付金额。']\n]\nfunction group(selector,select){\n  const buttons=[...document.querySelectorAll(selector+' button')]\n  buttons.forEach((button,i)=>{\n    if(selector==='section')button.setAttribute('aria-label',button.textContent+' '+issues[i][1])\n    button.onclick=()=>{\n      buttons.forEach(b=>b.setAttribute('aria-pressed',b===button))\n      select(i)\n    }\n  })\n  buttons[0].click()\n}\ngroup('nav',i=>samples[i].split(' ').forEach((hex,j)=>document.body.style.setProperty('--'+keys[j],'#'+hex)))\ngroup('section',i=>{\n  const [level,title,fix]=issues[i]\n  document.querySelector('mark').textContent=level\n  document.querySelector('h2').textContent='0'+(i+1)+' / '+title\n  document.querySelector('article span').textContent=fix\n})\n\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/005-brutal-editorial-qa/demo.html",
+      "coverUrl": "./vault/005-brutal-editorial-qa/media/cover.png",
+      "referenceUrls": [
+        "./vault/005-brutal-editorial-qa/media/cover.png"
+      ]
+    },
+    {
+      "id": "006-red-editorial-kinetic",
+      "index": "006",
+      "title": "红白编辑部动效粗野主义",
+      "subtitle": "Kinetic Archive",
+      "category": "style",
+      "skillName": "visual-style-red-editorial-kinetic",
+      "subType": "kinetic-editorial",
+      "tags": [
+        "红白",
+        "纸纹",
+        "鱼群",
+        "双语排版"
+      ],
+      "techStack": [
+        "Canvas 2D",
+        "CSS Grid"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "paper",
+      "aspectRatio": 1.08,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "visual-style-red-editorial-kinetic / SKILL.md + references/style-dna.md",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#FCFAF4",
+        "#E5392D",
+        "#161514",
+        "#6F6A62"
+      ],
+      "modelHint": "Canvas 2D + CSS Grid",
+      "params": [
+        {
+          "key": "纸白 / 红 / 墨 / 灰",
+          "value": "70 / 20 / 8 / 2"
+        },
+        {
+          "key": "技术线",
+          "value": "0.5–1px，选中可至 1.5px"
+        },
+        {
+          "key": "纸纹",
+          "value": "透明度从 0.12 起调"
+        },
+        {
+          "key": "动效",
+          "value": "一个主动作引导内容显现"
+        }
+      ],
+      "notes": "## 1. 风格 DNA\n**会动的杂志档案**。暖白纸、朱红制图线和裁切图像构成清晰的版面。冷静的出版秩序中，留一个自由运动的形体，让读者记住作者并找到作品。\n适合个人品牌、作品集、实验官网与发布专题。密集审稿、内部审计和厚框报告另选体系。\n\n## 2. 设计语法\n### 构图与层级\n用偏轴刊头或跨栏图版打破居中，保留页边和对齐基线。大图可压网格，不能盖字。红色裁切线、坐标和透视线宽 0.5–1px，选中才加至 1.5px。\n1. 英文展示衬线或压缩无衬线与主图建立第一眼重心。\n2. 中文无衬线说明作品、角色与成果。\n3. 等宽小字标年份、关键词、坐标和章节号。\n### 语义 Token\n纸白、红、墨、灰以 70%、20%、8%、2% 起排。红色串联路径，黑墨压住文字。调整基础色前确认方向。\n| Token | 起始值 | 用途 |\n| --- | --- | --- |\n| `--surface-paper` | #FCFAF4 | 暖白底 |\n| `--surface-clean` | #FFFFFF | 净图版 |\n| `--ink-main` | #161514 | 标题与正文 |\n| `--ink-muted` | #6F6A62 | 边注 |\n| `--accent-red` | #E5392D | 索引、路径 |\n| `--accent-red-strong` | #FF2B1F | 瞬时重点 |\n| `--line-red` | 主红 72% | 技术框线 |\n| `--line-faint` | 主红 18% | 辅助网格 |\n| `--paper-grain-opacity` | 0.12 | 纸纹起点，小字发灰即下调 |\n### 质感与动作\n用低透明度噪点保留干净纸感。选一个主动作，例如红线沿路径展开，最终停在图版边界。划线优先 SVG，群体漂移用 Canvas，确需透视或流体才用着色器。移动减量，减弱动态时直接展示落版结果。\n\n## 3. UI 转译规则\n- **外壳与刊头**沿纸边放通栏页眉与定位线。首屏短介绍、双语署名和主动作共用一条轴线。\n- **导航与筛选**用章节编号与红线标记当前位置，筛选选中加短实线并保留文字。\n- **按钮**用墨字与方向箭头，悬停画出下划线，键盘焦点显示裁切框。\n- **卡片与面板**用一张主裁图配局部叠放小图。悬停或聚焦露出方法与摘要，触屏直接显示关键字段。\n- **标签与批注**沿图边标角色、年份、关键词，红色扫描框只框正在查看的图。详情页保留过程与成果。\n\n## 4. 场景模式\n| 场景 | 强度 | 动作与信息 |\n| --- | --- | --- |\n| Landing | 强 | 生成形体引向首个项目 |\n| Gallery | 中 | 裁切标记跟随焦点，图像优先 |\n| Case | 轻 | 静态图注串起过程和成果 |\n| Lab | 中至强 | 独立区域展示单个实验 |\n| About | 轻 | 简历与联系入口直接可读 |\n\n## 5. 反向约束与纠偏\n禁用粗黑框、贴纸厚影、赛博霓虹、污旧纸纹和密集正文后的常驻动效。\n- 像促销海报时把红色大底收成路径，恢复暖白页边。\n- 太柔时保留一个偏轴裁切，让红线对齐真实图界。纸面发脏时先提亮底色，再降颗粒。\n- 像屏保时撤掉次要特效，让主动作在项目入口停住，检查关闭动画后能否读出职责。\n\n## 6. 进化校准\n先做 3–5 个独立动作小样，比较哪个最能引导到作品，再把选中的母题沿用到首页、列表和案例。分别复核移动负载、双语层级与图像遮挡。\n仅沉淀可复现的阅读问题和修正条件。具体形象、轨迹和时长按项目重定。\n",
+      "prompt": "采用红白编辑部动效粗野主义。暖白纸上用朱红技术细线、裁切图版与双语刊头组织一份会动的影像档案。\n选一个可辨认的生成动作，引导视线从身份标识进入作品。\n纸白、红、墨、灰约占 70、20、8、2 份，分别定义纸面、路径、正文和元信息变量。用偏轴大图留出页边，0.5–1px 红线标记索引，纸纹若隐若现。中文无衬线讲内容，英文展示字定节奏，等宽小字记参数。移动端减量，减弱动态时展示完成态。\n禁用粗黑框、错位厚影、黄褐旧纸、霓虹光效和正文后持续运动。\n本地 Skill：visual-style-red-editorial-kinetic\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>红白编辑部动效粗野主义</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}\nbody[data-bg=paper]{background:#fcfaf4;color:#13282a}\nbody[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}\ncanvas{display:block;width:100%;height:100%}\n\n:root{--paper:#FCFAF4;--red:#E5392D;--ink:#161514;--line:rgba(229,57,45,.72);--faint:rgba(229,57,45,.18)}\nbody{display:grid;place-items:center}\nmain{position:relative;width:94vw;height:92vh;padding:2vmin;background:var(--paper);color:var(--ink);display:grid;grid-template-rows:auto auto 1fr auto;gap:1.5vh;font:clamp(9px,1.8vmin,16px) monospace}\nheader,footer,h1{display:flex;align-items:center;justify-content:space-between;margin:0}\nheader{border-bottom:1px solid var(--red);padding-bottom:1.2vh;color:var(--red)}\nh1{font:normal min(15vw,19vh)/.92 'Times New Roman',serif;letter-spacing:-.08em}\ni{color:var(--red);padding-right:.1em}\nb{font:bold 3vmin sans-serif;letter-spacing:.1em;writing-mode:vertical-rl}\nfigure{position:relative;margin:0;border:1px solid var(--line);min-height:0;background-image:linear-gradient(var(--faint) 1px,transparent 1px),linear-gradient(90deg,var(--faint) 1px,transparent 1px);background-size:10% 25%}\nfigure:before,figure:after{content:'+';position:absolute;color:var(--red);font:3vmin/1 monospace}\nfigure:before{top:-1.5vmin;left:-.9vmin}\nfigure:after{bottom:-1.5vmin;right:-.9vmin}\ncanvas{position:absolute;inset:0}\n#grain{pointer-events:none;opacity:.12}\nsmall{position:absolute;top:1em;left:1em;color:#a4241b}\nfooter span{color:#6F6A62}\n\n</style>\n<body><main><header>FIELD STUDIES　/　06 <span>流动档案　+　2026</span></header>\n<h1><span>Tidal <i>Atlas</i></span><b>潮汐图谱</b></h1>\n<figure><canvas></canvas><small>FIG 06.1　/　群游</small></figure>\n<footer>移动指针，改变流向 <span>PLATE VI　　↗ 31° N</span></footer><canvas id=\"grain\"></canvas></main>\n<script>\n'use strict'\nconst canvas=document.querySelector('canvas')\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=value=>['dark','paper','grid'].includes(value)\nconst initial=new URLSearchParams(location.search).get('bg')\nlet bg=valid(initial)?initial:'paper'\nlet clock=0, raf=0, last=null\nfunction tick(now){\n  if(document.hidden || motion.matches) return\n  const dt=last===null?0:Math.min(80,now-last)\n  last=now\n  clock+=dt\n  draw(clock,dt)\n  raf=requestAnimationFrame(tick)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  document.body.dataset.bg=bg\n  if(document.hidden) return\n  draw(clock,0)\n  if(!motion.matches) raf=requestAnimationFrame(tick)\n}\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}\n})\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',sync)\n\n\nconst ctx=canvas.getContext('2d')\nconst grain=document.getElementById('grain')\nlet seed=63\nfunction random(){seed=seed*16807%2147483647;return seed/2147483647}\nconst dots=Array.from({length:1650},()=>[random(),random()*2-1,random(),random()])\nlet x=.5,y=.5,tx=.5,ty=.5,active=false\ndocument.onpointermove=e=>{\n  const box=canvas.getBoundingClientRect()\n  tx=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))\n  ty=Math.max(0,Math.min(1,(e.clientY-box.top)/box.height))\n  active=true\n}\ndocument.documentElement.onpointerleave=()=>active=false\nfunction draw(ms,dt){\n  const dpr=Math.min(devicePixelRatio,2)\n  const w=canvas.clientWidth,h=canvas.clientHeight\n  if(!w||!h)return\n  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)||!grain.dataset.ready){\n    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)\n    ctx.setTransform(dpr,0,0,dpr,0,0)\n    grain.width=grain.clientWidth;grain.height=grain.clientHeight\n    const g=grain.getContext('2d'),image=g.createImageData(grain.width,grain.height)\n    for(let i=3;i<image.data.length;i+=4)image.data[i]=random()*85\n    g.putImageData(image,0,0)\n    grain.dataset.ready='1'\n  }\n  const t=ms*.001, ease=1-Math.exp(-dt/330)\n  x+=((active?tx:.5+.22*Math.sin(t*.47))-x)*ease\n  y+=((active?ty:.5+.24*Math.cos(t*.72))-y)*ease\n  ctx.clearRect(0,0,w,h)\n  ctx.fillStyle='#E5392D'\n  const s=Math.min(w*.68,h*1.43)\n  const count=w<520?650:1650\n  for(let i=0;i<count;i++){\n    const [u,v,a,b]=dots[i]\n    const waist=u<.28?.028+.21*(1-u/.28)**1.6:.024+.183*Math.sin(Math.PI*((u-.28)/.72)**1.45)**.72\n    const wave=.089*Math.sin(6*u-1.9*t+.7*b)*(1-u)\n    const px=w*(.5+.29*(x-.5))+s*(u-.5+.014*Math.sin(t+v*6))\n    const py=h*(.5+.32*(y-.5))+s*(waist*v+wave+(u-.5)*((y-.5)*.33-.13))\n    ctx.globalAlpha=.42+.58*b\n    ctx.beginPath()\n    ctx.arc(px,py,Math.max(.5,s*(.0014+.0039*a)*(w<520?1.48:1)),0,Math.PI*2)\n    ctx.fill()\n  }\n}\nsync()\n</script></body></html>\n",
+      "demoUrl": "./vault/006-red-editorial-kinetic/demo.html",
+      "coverUrl": "./vault/006-red-editorial-kinetic/media/cover.png",
+      "referenceUrls": [
+        "./vault/006-red-editorial-kinetic/media/cover.png"
+      ]
+    },
+    {
+      "id": "007-3d-garden-parallax",
+      "index": "007",
+      "title": "首屏 3D 空间透视偏移",
+      "subtitle": "Unified 3D Orbital Parallax Depth",
+      "category": "motion",
+      "subType": "3d-parallax",
+      "tags": [
+        "轨道相机",
+        "景深",
+        "花园",
+        "滚动视差"
+      ],
+      "techStack": [
+        "CSS 3D",
+        "Canvas 2D",
+        "JavaScript"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 1.32,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "Myweb / src/garden/gardenDepthMotion.ts + gardenDepthLayout.ts + gardenDepthScene.ts + docs/garden-depth-review-20261204.md",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#010C11",
+        "#063236",
+        "#226962",
+        "#ADF2E1"
+      ],
+      "modelHint": "CSS 3D + Canvas 2D",
+      "params": [
+        {
+          "key": "相机视角",
+          "value": "58° 广角透视"
+        },
+        {
+          "key": "指针跟随",
+          "value": "约 0.24 秒柔和阻尼"
+        },
+        {
+          "key": "水面浮力",
+          "value": "上下约 2–5 像素，轻摆约 1°–2°"
+        },
+        {
+          "key": "纵深顺序",
+          "value": "水光、花叶与薄网、标尺、树影"
+        }
+      ],
+      "notes": "### 目标效果\n像从枝叶间俯身看一池深青色的水。视线穿过虚焦树影，落到浮花和右侧碎光上。鼠标轻移能看见前后遮挡变化，向下滚动像顺水靠近，中央标尺始终清楚。\n\n### 核心思路\n把水面、花叶、标尺和树影放在同一台广角相机前。相机绕远处的支点偏转，离镜头越近，掠过视野的距离越长。花瓣背光面染上水色，迎光的边缘才泛白。薄网覆在花叶上方，移动时可以借格线看出层与层之间的距离。推进时逐渐淡去树影，给下一段内容让出空间。\n\n### 踩坑与反面案例\n个人网站首版实机走查中，有五处问题在工程测试通过后才显现。\n- **花叶过大。** 首版宽达 190–360 像素，小花抢成了主视觉。以 1440 像素桌面为例，白花收至 75–125 像素，中景叶片约 120–195 像素。\n- **花瓣像白贴纸。** 原色直接叠到暗水上，阴面仍然发亮。花叶要共用水面的左暗右亮，压低高光，暗部透出青绿。\n- **右侧拥挤，左下露不全。** 七个元素里有五个挤在右侧，左下的叶片滚到底仍在画外。移开光斑上的装饰，沿完整滚动路径检查叶片能否露全。\n- **视差发平，滚动方向打架。** 首版最多只挪 22 像素，各自设定的横移还会相反。统一相机偏转和推进，用远近距离产生差速，避免下滑时把画面压扁。\n- **停手后前景僵住。** 保留与水波同节奏的低频浮力，花叶上下浮动约 2–5 像素，枝影只轻摆一两度。减少动态时一起停下。\n\n### 适配与微调方向\n文字密集时优先收小相机偏角，把树影退回角落。想增强纵深，先拉开近景与水面的距离，别加快整场运动。浅底用灰青水色和较淡的枝影，检查最亮的光斑仍有层次。手机上减掉次要花叶，留足触控空间。\n",
+      "prompt": "从虚焦枝影间望向深青水面，右侧浮着冷青白碎光。\n移动指针探看花叶前后，滚轮或滑块带镜头顺水推进。\n\n用一台 58° 广角相机组织四层景深。远处铺水光，中景让微弯的花叶染上环境色，覆一层极淡细格。中央只留清晰的小标尺。近处用右上、左下的软焦树影框景，避开阅读与操作区。\n\n按五个动作检查\n- 静置时镜头轻巡游，花叶随水浮动约 2–5 像素，枝影微摆。\n- 指针或触摸向右，景物一同向左，树影移动最多，水面最少。\n- 转向带约 0.24 秒阻尼，接管时没有跳切。\n- 下滚时镜头靠近，树影逐渐隐去，反向滚动可回到原构图。\n- 换底色保持机位。减少动态时停在静帧，页面隐藏时停绘。\n\n禁止惨白花瓣、右侧堆满装饰、叶片意外裁断、各层反向乱跑或纵向压扁。前景不得拦截交互。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>首屏 3D 空间透视偏移</title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;overflow:hidden;background:#021719;color:#d6f8eb}\nmain{position:relative;width:100vw;height:100vh;overflow:hidden;touch-action:none}\n.plane{position:absolute;inset:0;pointer-events:none;will-change:transform}\ncanvas{position:absolute}\n#film{inset:-20%;background-image:linear-gradient(#cdfbf712 1px,transparent 1px),linear-gradient(90deg,#cdfbf712 1px,transparent 1px);background-size:clamp(42px,6vw,84px) clamp(42px,6vw,84px);background-position:center;mask-image:radial-gradient(ellipse,#0009,#000 48%,transparent 73%)}\n#focus{display:grid;place-items:center;font:10px ui-monospace,monospace;letter-spacing:.17em;text-shadow:0 1px 5px #001b1d}\n#focus span{display:flex;align-items:center;gap:12px}\n#focus span:before,#focus span:after{content:\"\";height:7px;width:34px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px);opacity:.55}\nlabel{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid #d7fbef30;border-radius:20px;background:#00191d80;color:#dbfff5;font:10px monospace;letter-spacing:.12em}\ninput{appearance:none;background:transparent;width:min(32vw,142px);height:30px;cursor:ew-resize;touch-action:none}\ninput::-webkit-slider-runnable-track{height:1px;background:#c8fff580}\ninput::-webkit-slider-thumb{appearance:none;background:#cefff3;width:9px;height:9px;border-radius:50%;margin-top:-4px}\ninput::-moz-range-track{background:#c8fff580;height:1px}\ninput::-moz-range-thumb{background:#cefff3;width:9px;height:9px;border:0}\n[data-bg=paper]{background:#f8f5e9;color:#163e40}\n[data-bg=paper] #water{filter:invert(1) hue-rotate(165deg) saturate(.46);opacity:.69}\n[data-bg=paper] #focus{text-shadow:0 1px 5px white}\n[data-bg=paper] #film{filter:invert(1)}\n[data-bg=grid] #film{opacity:1;mask-image:none;background-size:32px 32px;background-image:linear-gradient(#cdfbf72b 1px,transparent 1px),linear-gradient(90deg,#cdfbf72b 1px,transparent 1px)}\n@media(prefers-reduced-motion:reduce){label{display:none}}\n</style>\n<body><main>\n<div class=\"plane\" id=\"water\"></div>\n<div class=\"plane\" id=\"light\"></div>\n<div class=\"plane\" id=\"pond\"></div>\n<div class=\"plane\" id=\"film\"></div>\n<div class=\"plane\" id=\"focus\"><span>03 &nbsp; / &nbsp; 58°</span></div>\n<div class=\"plane\" id=\"shade\"></div>\n</main>\n<label>01 <input aria-label=\"相机推进\" type=\"range\" min=\"0\" max=\"1000\" value=\"0\"> 04</label>\n<script>\n'use strict'\n// Paint once in local plane coordinates. Animation only changes the camera and poses.\nconst {sin,cos,exp,abs,sqrt,PI,atan2,min,max}=Math\nconst clamp=x=>min(1,max(0,x))\nfunction garden(emit){\n  let seed=319\n  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)\n  function tile(id,x,y,w,h,paint){\n    const pixels=new Uint8ClampedArray(w*h*4)\n    function dot(i,c,a){\n      a=clamp(a)\n      const remain=pixels[i+3]/255*(1-a),total=a+remain\n      if(!total)return\n      for(let k=0;k<3;k++)pixels[i+k]=(pixels[i+k]*remain+c[k]*a)/total\n      pixels[i+3]=255*total\n    }\n    function oval(cx,cy,rx,ry,angle,color,opacity,soft=1){\n      const u=cos(angle),v=sin(angle)\n      const dx=abs(rx*u)+abs(ry*v),dy=abs(rx*v)+abs(ry*u)\n      const left=max(0,Math.floor(cx-dx)),right=min(w,cx+dx)\n      for(let j=max(0,Math.floor(cy-dy));j<min(h,cy+dy);j++){\n        for(let i=left;i<right;i++){\n          const X=i-cx,Y=j-cy\n          const r=((X*u+Y*v)/rx)**2+((Y*u-X*v)/ry)**2\n          if(r<1)dot(4*(j*w+i),color,opacity*min(1,(1-r)/soft)**2)\n        }\n      }\n    }\n    paint(pixels,dot,oval)\n    emit(id,x,y,w,h,pixels)\n  }\n  tile('water',-240,-240,1536,1280,(pixels,dot,oval)=>{\n    for(let j=0;j<1280;j++)for(let i=0;i<1536;i++){\n      const x=i-240,y=j-240\n      const p=y+20*sin(x*.013+y*.018)+7*cos(.027*x-.03*y)\n      const q=x+31*cos(.008*x-.02*y)+15*sin(.036*p)\n      const a=sin(.018*q+.026*p)+.5*cos(.036*q-.027*p)+.16*sin(.089*p+.071*q)\n      const light=exp(-(((x-750+.29*(y-300))/392)**2+((y-300)/475)**2))\n      const caustic=max(0,1-abs(a)*6)**3\n      const f=light*(.62+.12*a+.12*sin(.011*q+.006*p)+.10*caustic)+.09*exp(-(((x-330)/330)**2+((y-510)/310)**2))\n      const k=4*(j*1536+i)\n      pixels[k]=1+19*f;pixels[k+1]=15+95*f;pixels[k+2]=19+92*f;pixels[k+3]=255\n    }\n    for(let i=0;i<105;i++){\n      const x=1020+(random()+random()-1)*460,y=505+(random()+random()-1)*490\n      oval(x,y,18+random()*110,5+random()*20,-.54,[109,212,195],random()*.09)\n    }\n  })\n  tile('light',300,-140,880,1000,(_,dot,oval)=>{\n    for(let i=0;i<180;i++){\n      const x=501+(random()+random()-1)*330,y=409+(random()+random()-1)*350-.45*(x-500)\n      const r=6+random()**3*73\n      oval(x,y,r,r*.81,-.55,[173,242,225],.05+random()*.24)\n      if(i%4===0)oval(x,y,r*.37,r*.26,-.55,[206,255,239],.26,.72)\n    }\n    for(let i=0;i<165;i++){\n      const r=.6+random()**4*5\n      oval(95+random()*705,120+random()*714,r,r,0,[216,255,237],.62,.93)\n    }\n  })\n  function float(x,y,r,angle,flower,brightness){\n    tile('pond',x-140,y-125,280,250,(pixels,dot,oval)=>{\n      const ink=[1,23,25]\n      oval(136,136,r*1.43,r*.97,angle,ink,.75)\n      for(let j=0;j<250;j++)for(let i=0;i<280;i++){\n        const X=i-140,Y=j-125,k=4*(j*280+i)\n        const u=(X*cos(angle)+Y*sin(angle))/r,v=(Y*cos(angle)-X*sin(angle))/(r*.77)\n        const d=sqrt(u*u+v*v),t=atan2(v,u)\n        const wave=d+.018*sin(6*t)+.012*cos(9*t)\n        if(wave>1.02){\n          const ring=max(0,1-abs(wave-1.18)*r)*.23+max(0,1-abs(wave-1.43)*r)*.12\n          if(ring)dot(k,[143,220,198],ring*(.5+.5*sin(4*t)))\n        }\n        if(d>1.09)continue\n        if(!flower){\n          const edge=1+.045*sin(5*t)+.028*sin(11*t)+.011*cos(23*t)-.87*exp(-abs(t-.67)*15)\n          if(d>edge)continue\n          const vein=max(0,1-abs(sin(t*9+.26*sin(d*5)))*d*15)\n          const f=brightness*(.45+.23*u-.24*v+.15*cos(t*5)+.2*vein+.38*exp((d-edge)*65)+.12*sin(t*18+d*3))\n          dot(k,[7+64*f,43+111*f,42+82*f],.98)\n        }else{\n          // Stagger three whorls. A curved seam separates each petal's lit and shaded halves.\n          for(let n=0;n<3;n++){\n            const count=10-n*2,rad=1-.25*n\n            const a=(t+.33*n+.14*d)*count/(2*PI)\n            const b=(a-Math.round(a))*2*PI/count\n            const s=d*cos(b)/rad\n            if(s<=0||s>=1)continue\n            const across=d*sin(b)/rad/(.27*sin(PI*s)**.73)\n            if(abs(across)>1)continue\n            const fold=.12*cos(across*3.1)+.12*across+.024*sin(across*27)\n            const f=brightness*(.27+.58*s+fold+.09*n+.09*(u-v))\n            dot(k,[9+175*f,71+158*f,72+146*f],1)\n          }\n        }\n      }\n      if(flower){\n        oval(140,125,r*.195,r*.16,0,[99,115,62],1,.4)\n        for(let i=0;i<75;i++){\n          const a=i*2.4,d=sqrt(i/75)*r*.17\n          oval(140+d*cos(a),125+.77*d*sin(a),1.55,1.3,a,[224,205+random()*45,131],.95,.78)\n        }\n      }else for(let i=0;i<8;i++){\n        const x=140+r*(random()-.5),y=125+r*(random()-.5),s=.7+random()**3*4\n        oval(x,y,s,s,0,ink,.75)\n        oval(x+.5,y-1,s*.65,s*.65,0,[203,249,212],.86)\n      }\n    })\n  }\n  float(190,171,72,-.8,false,.48)\n  float(482,143,62,.3,false,.74)\n  float(664,248,50,-.3,true,.98)\n  float(810,463,87,-.45,false,.98)\n  float(634,558,45,.25,true,.82)\n  float(384,623,65,-.24,false,.62)\n  function branch(x,y,sx,sy,size){\n    tile('shade',x-95,y-125,910,910,(_,dot,oval)=>{\n      const leaf=(a,b,r,w,t,color,alpha)=>oval(455+sx*a,455+sy*b,r,w,t*sx*sy,color,alpha,.85)\n      for(let row=0;row<3;row++){\n        for(let j=0;j<9;j++){\n          const theta=j*.19+.08,reach=(.52+random()*.55)*size*(1-row*.13)\n          for(let n=0;n<10;n++){\n            const d=n/10*reach\n            const x=d*cos(theta),y=d*sin(theta)+d*.09*sin(n*.5)\n            leaf(x,y,42,5,theta,[0,12,16],.64)\n            for(const side of [-1,1]){\n              const a=theta+side*(.4+random()*.97),r=30+random()*53\n              const color=row?[1,12,17]:[5,35+random()*24,38+random()*13]\n              leaf(x+cos(a)*r*.65,y+sin(a)*r*.65,r,10+random()*16,a,color,.82)\n            }\n          }\n        }\n      }\n    })\n  }\n  branch(-360,470,1,-1,308)\n  branch(696,-330,-1,1,319)\n  branch(-360,-330,1,1,118)\n  branch(696,470,-1,-1,139)\n}\nconst stage=document.querySelector('main'),slider=document.querySelector('input')\nconst layers=[...document.querySelectorAll('.plane')]\nconst depths=[0,1.2,2.2,2.65,3,4.8]\nconst floats=[]\ngarden((id,x,y,w,h,pixels)=>{\n  const tile=document.createElement('canvas')\n  tile.width=w;tile.height=h\n  tile.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0)\n  tile.style.cssText='left:'+x/10.56+'%;top:'+y/8+'%;width:'+w/10.56+'%;height:'+h/8+'%'\n  if(id==='pond')floats.push({tile,center:y+h/2})\n  document.getElementById(id).append(tile)\n})\nconst motion=matchMedia('(prefers-reduced-motion: reduce)')\nconst valid=b=>['dark','grid','paper'].includes(b)\nconst initial=new URLSearchParams(location.search).get('bg')\ndocument.body.dataset.bg=valid(initial)?initial:'dark'\nwindow.addEventListener('message',({data})=>{\n  if(data?.type==='visual-lab:set-bg'&&valid(data.bg))document.body.dataset.bg=data.bg\n})\nlet x=0,y=0,tx=0,ty=0,time=0,last=null,until=0,progress=0,raf=0\nfunction steer(e){\n  if(motion.matches)return\n  tx=2*clamp(e.clientX/innerWidth)-1\n  ty=2*clamp(e.clientY/innerHeight)-1\n  until=time+3500\n}\nfor(const event of ['pointerenter','pointerdown','pointermove'])stage.addEventListener(event,steer)\nstage.addEventListener('pointerleave',()=>{until=time})\nwindow.addEventListener('wheel',e=>{\n  if(motion.matches)return\n  e.preventDefault()\n  slider.value=Number(slider.value)+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)*.65\n},{passive:false})\nfunction dampPointer(value,target,dt){\n  return value+(target-value)*(1-exp(-min(64,dt)/240))\n}\nfunction render(dt){\n  const still=motion.matches\n  time+=dt\n  const t=time/1000\n  if(time>=until){tx=.096*sin(t*.39);ty=.075*sin(t*.58)}\n  x=still?0:dampPointer(x,tx,dt)\n  y=still?0:dampPointer(y,ty,dt)\n  progress=still?0:dampPointer(progress,slider.value/1000,dt)\n  const w=innerWidth,h=innerHeight,aspect=w/h\n  const f=h/(2*Math.tan(58*PI/360))\n  stage.style.perspective=f+'px'\n  // Orbit around a point behind the water so every depth moves against the pointer.\n  // D is the neutral camera distance, in CSS pixels. Scale cancels initial foreshortening.\n  const pivot=f*(1.95+max(0,aspect*aspect*.31-.65))\n  const angle=.043*min(1,aspect/.95,1.6/aspect)*(1-.4*progress)*1.95*f/pivot\n  const yaw=-x*angle,pitch=y*angle\n  const bob=still?0:sin(t*.78)\n  const orbit='translate3d('+(-w*.046*progress)+'px,'+(-h*.073*progress)+'px,'+\n    (f-pivot+f*.064*progress)+'px) rotateX('+pitch+'rad) rotateY('+yaw+'rad) '\n  layers.forEach((layer,i)=>{\n    const distance=f*(1-depths[i]/10)\n    const sway=i===5?bob*.014:i===1?bob*.008:0\n    layer.style.transform=orbit+'translateZ('+(pivot-distance)+'px) scale('+distance/f+\n      ') translateY('+(sway*255)+'px) rotate('+sway+'rad)'\n  })\n  layers[5].style.opacity=1-clamp((progress-.25)/.75)**2\n  layers[1].style.opacity=.91+bob*.085\n  floats.forEach(({tile},i)=>{\n    const wave=still?0:sin(t*(.78+.035*i)+i*2)\n    tile.style.transform='translateY('+wave*3.6+'px) rotate('+wave*.027+'rad)'\n  })\n}\nfunction resize(){\n  const ratio=innerWidth/innerHeight\n  const scale=min(1,ratio/1.32)\n  floats.forEach(({tile,center},i)=>{\n    tile.style.height=250/8*scale+'%'\n    tile.style.width=280/10.56*min(1,1.32/ratio)+'%'\n    tile.style.marginLeft=(280/10.56-parseFloat(tile.style.width))/2+'%'\n    tile.style.top=(center-125*scale)/8+'%'\n    tile.style.display=ratio<.8&&(i===1||i===5)?'none':''\n  })\n  sync()\n}\nfunction frame(now){\n  if(document.hidden||motion.matches)return\n  render(last===null?0:min(64,now-last))\n  last=now\n  raf=requestAnimationFrame(frame)\n}\nfunction sync(){\n  cancelAnimationFrame(raf)\n  last=null\n  if(document.hidden)return\n  render(0)\n  if(!motion.matches)raf=requestAnimationFrame(frame)\n}\ndocument.addEventListener('visibilitychange',sync)\nmotion.addEventListener('change',sync)\nwindow.addEventListener('resize',resize)\nresize()\n</script></body></html>\n",
+      "demoUrl": "./vault/007-3d-garden-parallax/demo.html",
+      "coverUrl": "./vault/007-3d-garden-parallax/media/cover.png",
+      "referenceUrls": [
+        "./vault/007-3d-garden-parallax/media/cover.png"
+      ]
+    },
+    {
+      "id": "008-celestial-horizon-particles",
+      "index": "008",
+      "title": "深空天穹星尘弧光",
+      "subtitle": "Celestial Horizon Particles",
+      "category": "motion",
+      "subType": "particle-horizon",
+      "tags": [
+        "星空",
+        "粒子弧光",
+        "十字星芒",
+        "深空发布"
+      ],
+      "techStack": [
+        "WebGL1",
+        "GLSL",
+        "Additive Blending"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 1.6,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "GPT-6.3 Astra 发布弹窗视觉反推",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#02040A",
+        "#D8F0FF",
+        "#4F8BFF",
+        "#FFD8A8"
+      ],
+      "modelHint": "原生 WebGL1（零 Three.js）",
+      "params": [
+        {
+          "key": "弧顶",
+          "value": "水平居中，距顶 24%"
+        },
+        {
+          "key": "粒子",
+          "value": "桌面 4800，移动 2400，82% 沿弧"
+        },
+        {
+          "key": "暖星",
+          "value": "7%，分布在弧外缘与远景"
+        },
+        {
+          "key": "合成",
+          "value": "SRC_ALPHA, ONE"
+        },
+        {
+          "key": "光针",
+          "value": "四向指数衰减，约 12 秒呼吸"
+        }
+      ],
+      "notes": "### 目标效果\n黑暗中先看到一颗冰白星核，视线沿两侧银蓝星尘滑向画外。弧下隐约透出深蓝，几颗暖星拉开远近。停留片刻才察觉星带在转，指针轻移时近处星点略快。\n\n### 核心思路\n1. 把一个大圆的圆心放到画布下方很远处，只露出顶部一小段。弧顶距上缘 24%，暗面只在弧下泛蓝，向下逐渐消失。\n2. 每百颗星约 82 颗沿弧排列。多数紧贴弧脊，少量散到两翼，亮点相加自然积成银白细带。其余星点铺开，保留大片暗场。\n3. 中心冰白，外围从电钴蓝退到深蓝。约 7% 的星点取香槟金和琥珀，分散在远景与弧带外缘，避免整片染蓝。\n4. 弧顶叠一枚紧实星核。沿横纵轴慢慢减亮，离轴迅速熄灭，形成四根细针。星芒缓慢呼吸，星点错开明灭，沿圆周轻移。\n\n### 踩坑与反面案例\n- 连续白描边会把银河画成灯管。先收窄核心粒子分布，再调单点透明度，保留颗粒间隙。\n- 光针过粗会盖住弧脊。先按实际像素收细针宽，再降低外晕亮度。暖星避开最亮的叠加区，否则会漂白。\n- 浅底直接叠白会丢掉星点。先在暗场完成合成，再反转为纸面星图。\n\n### 适配与微调方向\n需要安静时先减视差和微闪，再压暗远景。需要更强发布感时延长横针，保留小星核。窄屏保持弧顶位置，粒子减半并略增点径。减弱动态时定格完整银河，页面隐藏时停绘。\n",
+      "prompt": "在近黑宇宙中升起一道银白星尘地平线。弧顶居中，距顶约四分之一，四向冰白光针从弧脊穿出。\n星尘沿大圆缓慢公转，远星独立微闪，弧下只留一层渐隐的深蓝暗辉。\n\n用原生 WebGL1 点精灵加法混合，桌面至少 3200 颗。八成沿弧径向高斯聚集，核心冰白、两翼钴蓝，其余疏落远景。将约 7% 香槟金与琥珀星分给外缘和深空。星核致密，横针长、竖针细，青蓝外晕约 12 秒一呼吸。指针只带动轻微分层视差，离开后缓慢巡游。\n禁止 particles.js 连线网、气泡雪花、粉紫赛博霓虹和连续实线描弧。移动端减半并略放大点径，支持纸面反转、细网格与 Canvas 2D 兜底。prefers-reduced-motion 时呈现完整静帧，后台停绘。\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>深空天穹星尘弧光</title>\n<style>\nhtml,body,canvas{margin:0;width:100vw;height:100vh;overflow:hidden;background:#02040a}\ncanvas{display:block;touch-action:none}\n.paper canvas{filter:invert(1) hue-rotate(180deg)}\n.grid::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:\n linear-gradient(#8eb8ff10 1px,transparent 1px),linear-gradient(90deg,#8eb8ff10 1px,transparent 1px);\n background-size:6.25vw 6.25vw;background-position:center 24%}\n</style>\n<body><canvas aria-label=\"深空星尘沿行星弧缓慢流转\"></canvas>\n<script>\n'use strict'\n// Packed attributes: orbit coordinate, radial offset, phase, depth, RGB, diameter.\nfunction stars(count){\n  let seed=817\n  const rand=()=> (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296\n  const normal=()=>Math.sqrt(-2*Math.log(1-rand()))*Math.cos(rand()*Math.PI*2)\n  const data=[]\n  for(let i=0;i<count;i++){\n    const band=i%100<82, warm=i%100<5||i%100>=98\n    const width=warm ? .065 : rand()<.58 ? .004 : rand()<.68 ? .022 : .071\n    let offset=band?normal()*width:rand()\n    if(warm&&band) offset+=Math.sign(offset)*.028\n    const color=warm?(rand()<.5?0xffd8a8:0xf5b16d):\n      band&&Math.abs(offset)<.007?(rand()<.6?0xd8f0ff:0xffffff):\n      [0x4f8bff,0x1d42a8,0x8ac4ff,0xd8f0ff][Math.floor(rand()*4)]\n    const size=.55+rand()**4*1.38+(warm ? .39 : 0)+(rand()<.018?1.25:0)\n    data.push(rand(),offset,rand()*6.283,(band?1:-1)*(.22+.78*rand()),\n      color>>16,(color>>8)&255,color&255,size)\n  }\n  return new Float32Array(data)\n}\n\nlet canvas=document.querySelector('canvas')\nlet w,h,scale,radius,points,mobile\nlet time=0,x=0,y=0,tx=0,ty=0,active=false\nconst reduce=matchMedia('(prefers-reduced-motion: reduce)')\nfunction gpu(gl){\n  function program(vertex,fragment){\n    const p=gl.createProgram()\n    function attach(type,src){\n      const s=gl.createShader(type)\n      gl.shaderSource(s,src)\n      gl.compileShader(s)\n      if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s))\n      gl.attachShader(p,s)\n    }\n    attach(gl.VERTEX_SHADER,vertex)\n    attach(gl.FRAGMENT_SHADER,'precision highp float;\\n'+fragment)\n    gl.linkProgram(p)\n    if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p))\n    const uniform=name=>gl.getUniformLocation(p,name)\n    const view=uniform('view'),eye=uniform('eye'),clock=uniform('clock')\n    return {p,use(){\n      gl.useProgram(p)\n      gl.uniform4f(view,w,h,radius,scale)\n      gl.uniform2f(eye,x,y)\n      gl.uniform1f(clock,time)\n    }}\n  }\n  const sky=program(`\n    attribute vec2 corner;\n    void main(){gl_Position=vec4(corner,0.,1.);}`,`\n    uniform vec4 view;\n    uniform vec2 eye;\n    uniform float clock;\n    void main(){\n      vec2 p=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y)/view.xy-vec2(.5,.24)-eye*.006;\n      float r=view.z;\n      float d=p.y-(r-sqrt(max(0.,r*r-p.x*p.x)))*view.x/view.y;\n      float air=smoothstep(-.012,.025,d)*exp(-abs(d)*5.-p.x*p.x*3.);\n      vec3 c=mix(vec3(2.,4.,10.),vec3(7.,24.,56.),air)/255.;\n      c+=vec3(.04,.14,.36)*exp(-abs(d)*65.)+vec3(.08,.14,.25)*exp(-abs(d)*360.);\n      vec2 q=abs(p)*view.xy/min(view.x,view.y);\n      float l=length(q);\n      float b=1.+.055*sin(clock*.524)+.05*eye.x;\n      float thin=max(.00062,.52/min(view.x,view.y));\n      float ray=exp(-q.x*18.-q.y/thin)+exp(-q.y*24.-q.x/thin);\n      c+=b*(vec3(.11,.37,.79)*exp(-l*29.)+vec3(.45,.88,1.)*exp(-l*112.)\n        +vec3(1.4)*exp(-l*310.)+vec3(1.2,1.6,2.)*ray);\n      gl_FragColor=vec4(c,1.);\n    }`)\n  const dust=program(`\n    uniform vec4 view;\n    uniform vec2 eye;\n    uniform float clock, boost;\n    attribute vec4 orbit, tint;\n    varying lowp vec4 star;\n    void main(){\n      float z=abs(orbit.w), phase=orbit.z;\n      vec2 p;\n      if(orbit.w>0.){\n        float r=view.z;\n        float a=(fract(orbit.x+clock*(.001+.0012*z))-.5)*2.*asin(.59/r);\n        float dist=r*view.x+orbit.y*view.y;\n        p=vec2(.5*view.x+sin(a)*dist,.24*view.y+r*view.x-cos(a)*dist);\n        p+=eye*view.xy*(.006+min(.009,abs(orbit.y)*.13)*z);\n      }else{\n        p=(orbit.xy+eye*(.004+.018*z))*view.xy;\n      }\n      gl_Position=vec4((p/view.xy-.5)*vec2(2.,-2.),0.,1.);\n      float size=tint.w*boost*view.w;\n      gl_PointSize=max(2.,ceil(size*2.4));\n      float blink=.85+.15*sin(phase+clock*(.42+z));\n      star=vec4(tint.rgb/255.,blink*min(1.,size*size*.72)*(.58+.42*z));\n    }`,`\n    varying lowp vec4 star;\n    void main(){\n      vec2 p=gl_PointCoord-.5;\n      float d=dot(p,p);\n      gl_FragColor=vec4(star.rgb,star.a*(exp(-d*27.)+.14*exp(-d*11.)));\n    }`)\n  const quad=gl.createBuffer(),buf=gl.createBuffer()\n  gl.bindBuffer(gl.ARRAY_BUFFER,quad)\n  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)\n  const corner=gl.getAttribLocation(sky.p,'corner'),orbit=gl.getAttribLocation(dust.p,'orbit')\n  const tint=gl.getAttribLocation(dust.p,'tint'),boost=gl.getUniformLocation(dust.p,'boost')\n  function attr(loc,n,stride,off){\n    gl.enableVertexAttribArray(loc)\n    gl.vertexAttribPointer(loc,n,gl.FLOAT,false,stride,off)\n  }\n  return {\n    resize(){\n      gl.viewport(0,0,w,h)\n      gl.bindBuffer(gl.ARRAY_BUFFER,buf)\n      gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW)\n    },\n    draw(){\n      gl.disable(gl.BLEND)\n      sky.use()\n      gl.bindBuffer(gl.ARRAY_BUFFER,quad)\n      attr(corner,2,0,0)\n      gl.drawArrays(gl.TRIANGLES,0,3)\n      dust.use()\n      gl.uniform1f(boost,mobile?1.26:1)\n      gl.bindBuffer(gl.ARRAY_BUFFER,buf)\n      attr(orbit,4,32,0)\n      attr(tint,4,32,16)\n      gl.enable(gl.BLEND)\n      gl.blendFunc(gl.SRC_ALPHA,gl.ONE)\n      gl.drawArrays(gl.POINTS,0,points.length/8)\n    }\n  }\n}\nfunction fallback(){\n  const ctx=canvas.getContext('2d')\n  return {resize(){},draw(){\n    const cx=w*(.5+x*.006),cy=h*(.24+y*.006),r=radius*w\n    ctx.globalCompositeOperation='source-over'\n    ctx.globalAlpha=1\n    ctx.fillStyle='#02040a'\n    ctx.fillRect(0,0,w,h)\n    const air=ctx.createRadialGradient(cx,cy+r,r-h*.48,cx,cy+r,r+h*.04)\n    for(const [i,c] of [[0,'#02040a'],[.87,'#071838'],[.923,'#385e98'],[.94,'#06102a'],[1,'#02040a']])air.addColorStop(i,c)\n    ctx.fillStyle=air\n    ctx.fillRect(0,0,w,h)\n    ctx.globalCompositeOperation='lighter'\n    for(let i=0;i<points.length;i+=8){\n      const z=Math.abs(points[i+3])\n      let px=(points[i]+x*(.004+.018*z))*w,py=(points[i+1]+y*(.004+.018*z))*h\n      if(points[i+3]>0){\n        const a=((points[i]+time*(.001+.0012*z))%1-.5)*2*Math.asin(.59/radius)\n        const dist=r+points[i+1]*h\n        px=cx+Math.sin(a)*dist\n        py=cy+r-Math.cos(a)*dist\n      }\n      const size=points[i+7]*scale*(mobile?1.26:1)\n      ctx.fillStyle='rgb('+points[i+4]+','+points[i+5]+','+points[i+6]+')'\n      ctx.globalAlpha=.59+.15*Math.sin(points[i+2]+time*(.42+z))\n      ctx.fillRect(px-size/2,py-size/2,size,size)\n    }\n    ctx.globalAlpha=.9+.06*Math.sin(time*.524)\n    const s=Math.min(w,h)\n    const halo=ctx.createRadialGradient(cx,cy,0,cx,cy,s*.15)\n    for(const [t,c] of [[0,'white'],[.04,'#bdfaff'],[.25,'#266cba88'],[1,'#12317700']])halo.addColorStop(t,c)\n    ctx.fillStyle=halo\n    ctx.fillRect(0,0,w,h)\n    for(const angle of [0,Math.PI/2]){\n      ctx.save()\n      ctx.translate(cx,cy)\n      ctx.rotate(angle)\n      const beam=ctx.createLinearGradient(-s*.17,0,s*.17,0)\n      beam.addColorStop(0,'#8eb8ff00')\n      beam.addColorStop(.5,'white')\n      beam.addColorStop(1,'#8eb8ff00')\n      ctx.fillStyle=beam\n      ctx.fillRect(-.17*s,-scale*.45,.34*s,.9*scale)\n      ctx.restore()\n    }\n  }}\n}\nlet renderer\ntry{\n  const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false})\n  renderer=gl?gpu(gl):fallback()\n}catch(error){\n  console.warn(error)\n  const fresh=canvas.cloneNode()\n  canvas.replaceWith(fresh)\n  canvas=fresh\n  renderer=fallback()\n}\nlet frame,last,nextDraw\nfunction tick(now){\n  if(document.hidden)return\n  const dt=last?Math.min(.05,(now-last)/1000):0\n  if(last && now<nextDraw-.5){frame=requestAnimationFrame(tick);return}\n  nextDraw=Math.max(nextDraw+1000/60,now+1)\n  last=now\n  if(reduce.matches){time=x=y=0}\n  else{\n    time+=dt\n    const k=1-Math.exp(-dt*2)\n    x+=((active?tx:.34*Math.sin(time*.18))-x)*k\n    y+=((active?ty:.29*Math.sin(time*.23))-y)*k\n  }\n  renderer.draw()\n  if(!reduce.matches)frame=requestAnimationFrame(tick)\n}\nfunction resume(){\n  cancelAnimationFrame(frame)\n  last=0\n  nextDraw=performance.now()\n  if(!document.hidden)tick(performance.now())\n}\nfunction resize(){\n  mobile=innerWidth<700||matchMedia('(pointer: coarse)').matches\n  scale=Math.min(devicePixelRatio||1,2,2200/Math.max(innerWidth,innerHeight))\n  w=canvas.width=Math.max(1,Math.round(innerWidth*scale))\n  h=canvas.height=Math.max(1,Math.round(innerHeight*scale))\n  radius=Math.max(1.18,.72*w/h,.82*h/w)\n  points=stars(mobile?2400:4800)\n  renderer.resize()\n  resume()\n}\nfunction point(e){\n  active=true\n  tx=e.clientX/innerWidth*2-1\n  ty=e.clientY/innerHeight*2-1\n}\ncanvas.addEventListener('pointermove',point)\ncanvas.addEventListener('pointerdown',point)\nfor(const event of ['pointerleave','pointercancel','pointerup'])canvas.addEventListener(event,()=>active=false)\nfunction theme(bg){\n  if(['dark','grid','paper'].includes(bg))document.body.className=bg\n}\ntheme(new URLSearchParams(location.search).get('bg')||'dark')\nwindow.addEventListener('message',e=>{\n  if(e.source===parent&&e.data?.type==='visual-lab:set-bg')theme(e.data.bg)\n})\ndocument.addEventListener('visibilitychange',resume)\nreduce.addEventListener('change',resume)\nwindow.addEventListener('resize',resize)\nresize()\n</script></body></html>\n",
+      "demoUrl": "./vault/008-celestial-horizon-particles/demo.html",
+      "coverUrl": "./vault/008-celestial-horizon-particles/media/cover.png",
+      "referenceUrls": [
+        "./vault/008-celestial-horizon-particles/media/cover.png"
+      ]
+    },
+    {
+      "id": "009-ascii-phosphor",
+      "index": "009",
+      "title": "微光 ASCII 字符矩阵风",
+      "subtitle": "Phosphor ASCII Matrix",
+      "category": "style",
+      "skillName": "visual-style-ascii",
+      "subType": "ascii-system",
+      "tags": [
+        "ASCII",
+        "字符矩阵",
+        "像素主标",
+        "等宽秩序"
+      ],
+      "techStack": [
+        "Canvas 2D",
+        "SVG Pixel Type",
+        "Design Rules"
+      ],
+      "hasLiveDemo": true,
+      "defaultPreviewBg": "dark",
+      "aspectRatio": 1.25,
+      "cover": "media/cover.png",
+      "references": [
+        "media/cover.png"
+      ],
+      "source": "visual-style-ascii / SKILL.md + references/style-dna.md",
+      "createdAt": "2026-12-14",
+      "palette": [
+        "#050608",
+        "#E8F5FF",
+        "#8EB8FF",
+        "#6369D1"
+      ],
+      "modelHint": "Canvas 2D + Design Rules",
+      "params": [
+        {
+          "key": "光场占比",
+          "value": "主体 30–45%，底部透明羽化"
+        },
+        {
+          "key": "像素主标",
+          "value": "5–7 行，仅 1–3 个英文词"
+        },
+        {
+          "key": "中文正文",
+          "value": "现代无衬线，行高 1.6–1.75"
+        },
+        {
+          "key": "刷新策略",
+          "value": "24–30fps，离屏停绘，移动减半"
+        }
+      ],
+      "notes": "## 1. 风格 DNA\n**深海微光与精密字符胶片**。离散字粒连成柔和轮廓，锐利像素标与清晰中文形成反差。光场可缓漂，阅读区保持静止。ASCII 独立于液态玻璃，换成哑光或纸面仍靠字形、疏密与等宽秩序成立。\n适合素材馆、实验工具、技术品牌和刊物封面。温暖零售、强调无障碍的核心表单、写实三维主视觉慎用。\n\n## 2. 设计语法\n### 空间与阅读层级\n光场集中在首屏或留白带，主体占画布 30–45%。等距网格对齐控件基线，从高度约 58% 起透明羽化，底部完全融入全页底色。\n1. 极短英文主标限 1–3 词，采用 5–7 行矢量像素与 `crispEdges`，暗底可配微弱光晕。\n2. 中文标题、操作和正文统一现代无衬线，行高 1.6–1.75。作品保持原画质。\n3. 编号、坐标与状态用低对比等宽数字。字符光场留在最底层。\n### 语义 Token\n先确认深海冷磷光、深炭单色银或档案纸墨，再映射色阶。下表以冷磷光为例。\n| Token | 初值 | 用途 |\n| --- | --- | --- |\n| `--ascii-void` | #050608 | 全局底与消融终点 |\n| `--ascii-grid-faint` | #94A3C8 8% | 网格、刻度 |\n| `--ascii-glyph-low` | #6369D1 | 轮廓外缘 |\n| `--ascii-glyph-mid` | #8EB8FF | 主体与激活态 |\n| `--ascii-glyph-peak` | #E8F5FF | 星核、主标 |\n| `--ascii-ink-primary` | #F2F4F8 | 中文标题、正文 |\n| `--ascii-ink-muted` | #9499AA | 摘要、辅助说明 |\n| `--ascii-border` | 白色 10% | 1px 分隔线 |\n### 字符与动效\n按墨量从空白过渡到 `. : + * #`，同步提高透明度与色阶。低频波形叠加缓漂，指针只扰动附近亮度。彩色波扫仅在交互后短暂出现，800ms 内回落单色。\n单张 Canvas 2D 限 24–30fps，移动增大步长、密度减半。用 `IntersectionObserver` 和 `document.hidden` 停绘，减弱动态时保留完整静帧。\n### 容器材质独立选择\n| 材质 | 场景 | 处理 |\n| --- | --- | --- |\n| **纯黑哑光** | 研究工具、技术官网 | 靠明度与 1px 灰边分层，无模糊 |\n| **暗色液态玻璃** | 画廊、浮动工具条 | 深透底与顶缘细高光，不动画背景模糊 |\n| **冷白档案纸** | 刊物、海报 | 关闭发光，改用深墨密度与留白 |\n\n## 3. UI 转译规则\n- **页面与标题**共用连续底色。画廊首屏约 44–52vh，主标周围留空，光场在正文前消失。\n- **导航与筛选**用清晰中文，当前项单色提亮并加细线。搜索与按钮沿同一基线，功能图标统一细线。\n- **卡片与面板**静息弱边，悬停或聚焦轻提亮。图像、视频和预览原样呈现。\n- **标签与状态**让编号、坐标和技术参数沿边排列。遥测只显示真实读数，状态保留可读文字。\n\n## 4. 场景模式\n| 场景 | 强度 | 边界 |\n| --- | --- | --- |\n| Gallery / Archive | 轻至中 | 只用于首屏与空状态 |\n| Landing / Brand | 中 | 每屏一个有机光场 |\n| Tool / Lab | 轻 | 静底，局部状态响应 |\n| Poster | 强 | 允许密集字符雕塑 |\n| Editorial / Print | 中 | 浅纸深墨，关闭光晕 |\n\n## 5. 反向约束与纠偏\n禁用黑客绿代码雨、CRT 扫描线、中文像素字、常驻彩虹边框、作品覆字和硬黑断层。\n- 像复古游戏时去掉粗像素框与卡通图标，只保留短英文主标。\n- 抢正文时缩小主体 25–35%，底纹透明度降至 0.08 以下，扩大羽化区域。\n- 发热时检查离屏与后台停绘，再增大网格步长，避免全屏高帧重绘。\n\n## 6. 进化校准\n### Visual Lab 首批走查记录\n1. 独立黑底造成横向断层。统一底色并让画布下缘透明消融，恢复连续空间。\n2. 多色点阵边框与作品争夺注意力。卡片悬停改为单色提亮。\n3. 居中微颤容易抢标题。主体缩小约三成，改为大跨度慢漂，收紧指针光圈。\n4. 将容器材质单独定义。复用时保留字符坡度和排版，按项目另选表面。\n后续只补充可复现的纠偏、新场景强度或更有效的采样方法，临时色值留在项目内。\n",
+      "prompt": "采用当代微光 ASCII 字符矩阵风，用等距字符塑造柔和光影，以锐利像素主标建立视觉重心。\n图形与容器材质独立，哑光深炭、冷白纸面或暗色玻璃均可搭配。\n按底色定义低、中、高三阶字符色。从空白、点号到加号、井号递增墨量，联动透明度，底部羽化消融至统一背景。像素字仅用于 1–3 个英文词的主标，中文正文用现代无衬线，编号与坐标用等宽字。Canvas 限 24–30fps，移动减半，离屏和后台停绘，减弱动态时定格。\n禁用黑客绿代码雨、中文像素字、硬黑断层、常驻彩虹边框和作品覆字。\n本地 Skill：visual-style-ascii\n",
+      "demoCode": "<!doctype html>\n<html lang=\"zh-CN\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>微光 ASCII 字符矩阵风</title>\n<style>\n*{box-sizing:border-box}\nbody{--base:#050608;--low:#6369d1;--mid:#8eb8ff;--peak:#e8f5ff;--muted:#aab8d0;--rule:#94a3c83d;\n margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--base);color:var(--peak);\n font:14px/1.65 system-ui,\"PingFang SC\",sans-serif}\nbody[data-tone=\"1\"]{--base:#101112;--low:#747577;--mid:#b9bbbd;--peak:#fafafa;--muted:#aeafb1;--rule:#ffffff32}\nbody[data-tone=\"2\"]{--base:#f6f5ee;--low:#97968f;--mid:#48516a;--peak:#151924;--muted:#575b64;--rule:#24273b44}\n.grid{background-image:linear-gradient(#94a3c811 1px,transparent 1px),linear-gradient(90deg,#94a3c811 1px,transparent 1px);background-size:32px 32px}\ncanvas{position:absolute;top:0;width:100%;height:61%;touch-action:none;mask-image:linear-gradient(#000 58%,transparent)}\nheader,footer,main{position:absolute;left:7%;right:7%;text-align:center}\nheader{top:5%;display:flex;align-items:center;gap:4%;color:var(--muted);font:clamp(9px,1.4vmin,15px) ui-monospace,monospace;letter-spacing:.09em;pointer-events:none}\ni{flex:1;height:7px;background:repeating-linear-gradient(90deg,var(--rule) 0 1px,transparent 1px 12px)}\nmain{top:55%;pointer-events:none}\nsvg{width:min(67vw,85vh);height:auto;display:block;margin:auto;fill:currentColor;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--mid) 40%,transparent)) drop-shadow(0 0 18px color-mix(in srgb,var(--low) 35%,transparent))}\n[data-tone=\"2\"] svg{filter:none}\np{margin:3vh 0 0;color:var(--muted);font-size:clamp(11px,2vmin,22px);letter-spacing:.16em}\nfooter{bottom:5%;display:flex;border-block:1px solid var(--rule)}\nbutton{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:clamp(11px,1.8vmin,18px);padding:2vh 0;cursor:pointer}\nbutton+button{border-left:1px solid var(--rule)}\nbutton:hover,button[aria-pressed=true]{color:var(--peak);box-shadow:inset 0 1px var(--mid)}\nbutton:focus-visible{outline:1px solid var(--mid)}\n@media(max-height:340px){main{top:49%}p{margin-top:1vh}footer{bottom:2%}}\n</style>\n<body>\n<canvas aria-hidden=\"true\"></canvas>\n<header><span>009 / PHOSPHOR</span><i></i><span id=\"measure\"></span></header>\n<main>\n<svg viewBox=\"0 0 51 7\" role=\"img\" aria-label=\"ASCII LAB\" shape-rendering=\"crispEdges\"><path/></svg>\n<p>字符密度光场 · 微光实验室</p>\n</main>\n<footer aria-label=\"色系\"><button>深海冷磷光</button><button>深炭单色银</button><button>档案纸墨</button></footer>\n<script>\n'use strict'\nconst alphabet={\n A:[14,17,17,31,17,17,17], S:[15,16,16,14,1,1,30],\n C:[15,16,16,16,16,16,15], I:[31,4,4,4,4,4,31],\n L:[16,16,16,16,16,16,31], B:[30,17,17,30,17,17,30]\n}\nfunction word(plot){\n  let x=0\n  for(const c of 'ASCII LAB'){\n    if(c===' '){x+=4;continue}\n    alphabet[c].forEach((row,y)=>{\n      for(let col=0;col<5;col++)if(row&(16>>col))plot(x+col,y)\n    })\n    x+=6\n  }\n}\nlet path=''\nword((x,y)=>path+='M'+x+' '+y+'h1v1h-1z')\ndocument.querySelector('path').setAttribute('d',path)\n\n// Two folded wave fronts and a dim veil, sampled on an equally spaced type grid.\nfunction field(u,v,t){\n  const {sin,cos,exp}=Math\n  const g=x=>exp(-x*x)\n  const x=u-.5-.095*sin(t*.27),y=v-.485-.052*sin(t*.37)\n  const a=.157*sin(8*x+t*.46)+.063*cos(16*x-t*.37)\n  const b=-.14*sin(9*x-t*.36)-.046*cos(19*x+t*.41)\n  const width=.058+.049*(1+sin(13*x+t*.42))\n  const wave=g((y-a)/width)*(.62+.25*cos(63*(y-a)+x*9))\n  const fold=g((y-b)/.088)*(.53+.32*cos(71*(y-b)-x*13))\n  return g(x/.364)*(.93*wave+fold+.22*g(y/.28)+.21*g((y+a*.54)/.24)*(.5+.5*sin(72*y+13*x)))\n}\nconst ramp=' .:+*#'\nconst canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')\nconst buttons=[...document.querySelectorAll('button')]\nconst reduce=matchMedia('(prefers-reduced-motion: reduce)')\nlet w,h,step,colors,frame,last,nextDraw,time=0,visible=true,px,py,pulse=-2\nfunction draw(){\n  if(!visible||document.hidden)return\n  ctx.clearRect(0,0,w,h)\n  const age=time-pulse, radius=Math.min(w,h)*.18\n  for(let j=step/2;j<h;j+=step){\n    for(let i=step/2;i<w;i+=step){\n      let light=field(i/w,j/h,reduce.matches?0:time)\n      if(!reduce.matches&&age<.8){\n        const r=Math.hypot(i-px,j-py)/radius\n        light+=.32*Math.exp(-((r-age*1.5)**2)*20)*(1-age/.8)\n      }\n      const n=Math.min(5,Math.floor(light*5.7))\n      if(!n)continue\n      ctx.fillStyle=colors[n<3?0:n<5?1:2]\n      ctx.globalAlpha=Math.min(.95,.08+light*.78)\n      ctx.fillText(ramp[n],i,j)\n    }\n  }\n}\nfunction tick(now){\n  if(!visible||document.hidden||reduce.matches)return\n  if(now>=nextDraw-.5){\n    time+=Math.min(now-last,80)*.001\n    last=now\n    nextDraw=Math.max(nextDraw+1000/30,now+1)\n    draw()\n  }\n  frame=requestAnimationFrame(tick)\n}\nfunction resume(){\n  cancelAnimationFrame(frame)\n  if(!visible||document.hidden)return\n  draw()\n  last=performance.now()\n  nextDraw=last+1000/30\n  if(!reduce.matches)frame=requestAnimationFrame(tick)\n}\nfunction resize(){\n  const dpr=Math.min(devicePixelRatio||1,2)\n  w=canvas.clientWidth\n  h=canvas.clientHeight\n  canvas.width=Math.round(w*dpr)\n  canvas.height=Math.round(h*dpr)\n  ctx.scale(dpr,dpr)\n  const mobile=w<640||matchMedia('(pointer: coarse)').matches\n  step=Math.round(Math.max(5,w/150,h/80)*(mobile?1.414:1))\n  ctx.textBaseline='middle'\n  ctx.textAlign='center'\n  ctx.font='bold '+step+'px ui-monospace,monospace'\n  document.querySelector('#measure').textContent=Math.round(w/step)+' × '+Math.round(h/step)\n  resume()\n}\nfunction tone(n){\n  document.body.dataset.tone=n\n  const style=getComputedStyle(document.body)\n  colors=['--low','--mid','--peak'].map(key=>style.getPropertyValue(key).trim())\n  buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===n)))\n  if(w)draw()\n}\nfunction theme(bg){\n  if(!['dark','grid','paper'].includes(bg))return\n  document.body.classList.toggle('grid',bg==='grid')\n  tone(bg==='paper'?2:bg==='grid'?1:0)\n}\nbuttons.forEach((btn,i)=>btn.addEventListener('click',()=>tone(i)))\ntheme(new URLSearchParams(location.search).get('bg')||'dark')\nwindow.addEventListener('message',e=>{\n  if(e.source===parent&&e.data?.type==='visual-lab:set-bg')theme(e.data.bg)\n})\nfunction ripple(e){\n  if(reduce.matches||time-pulse<.18)return\n  px=e.clientX\n  py=e.clientY\n  pulse=time\n}\ncanvas.addEventListener('pointermove',ripple)\ncanvas.addEventListener('pointerdown',ripple)\nnew IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()}).observe(canvas)\ndocument.addEventListener('visibilitychange',resume)\nreduce.addEventListener('change',resume)\nwindow.addEventListener('resize',resize)\nresize()\n</script></body></html>\n",
+      "demoUrl": "./vault/009-ascii-phosphor/demo.html",
+      "coverUrl": "./vault/009-ascii-phosphor/media/cover.png",
+      "referenceUrls": [
+        "./vault/009-ascii-phosphor/media/cover.png"
+      ]
+    }
+  ]
+}

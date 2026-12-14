@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鼠标水波扭曲与拖尾</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}
+body[data-bg=paper]{background:#fcfaf4;color:#13282a}
+body[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}
+canvas{display:block;width:100%;height:100%}
+canvas{touch-action:none}[data-bg=grid] canvas{opacity:.77}
+</style>
+<body><canvas></canvas>
+<script>
+'use strict'
+const canvas=document.querySelector('canvas')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const valid=value=>['dark','paper','grid'].includes(value)
+const initial=new URLSearchParams(location.search).get('bg')
+let bg=valid(initial)?initial:'dark'
+let clock=0, raf=0, last=null
+function tick(now){
+  if(document.hidden || motion.matches) return
+  const dt=last===null?0:Math.min(80,now-last)
+  last=now
+  clock+=dt
+  draw(clock,dt)
+  raf=requestAnimationFrame(tick)
+}
+function sync(){
+  cancelAnimationFrame(raf)
+  last=null
+  document.body.dataset.bg=bg
+  if(document.hidden) return
+  draw(clock,0)
+  if(!motion.matches) raf=requestAnimationFrame(tick)
+}
+window.addEventListener('message',({data})=>{
+  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}
+})
+document.addEventListener('visibilitychange',sync)
+motion.addEventListener('change',sync)
+window.addEventListener('resize',sync)
+
+/** A bounded, persistent displacement field. It never changes image opacity or color. */
+const width = 128
+const height = 80
+const lifetime = 2200
+const radius = .125
+const fade = (age) => Math.max(0, 1 - Math.max(0, age) / lifetime) ** .8
+
+function createPointerTrail() {
+  const data = new Uint8Array(width * height * 4)
+  const dx = new Float32Array(width * height)
+  const dy = new Float32Array(width * height)
+  const born = new Float64Array(width * height).fill(-Infinity)
+  let previous = null
+  let aspect = 1
+  let activeUntil = -Infinity
+  let version = 0
+  const clear = () => {
+    previous = null
+    activeUntil = -Infinity
+    dx.fill(0); dy.fill(0); born.fill(-Infinity)
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 128; data[i + 1] = 128; data[i + 2] = 0; data[i + 3] = 255
+    }
+    version++
+  }
+  clear()
+  return {
+    width, height, data,
+    get version() { return version },
+    setAspect(next) {
+      const value = Math.max(.25, Math.min(4, next))
+      if (value !== aspect) { aspect = value; clear() }
+    },
+    move(x, y, time) {
+      if (!previous || time - previous.time > 180) { previous = { x, y, time }; return }
+      if (Math.hypot((x - previous.x) * aspect, y - previous.y) < .001) return
+      const startX = previous.x * aspect, startY = previous.y
+      const pathX = x * aspect - startX, pathY = y - startY
+      const lengthSquared = pathX * pathX + pathY * pathY
+      const length = Math.sqrt(lengthSquared)
+      // Rasterize only the swept capsule, bounded by this fixed 10,240-cell field.
+      const minX = Math.max(0, Math.floor((Math.min(x, previous.x) - radius / aspect) * width))
+      const maxX = Math.min(width - 1, Math.ceil((Math.max(x, previous.x) + radius / aspect) * width))
+      const minY = Math.max(0, Math.floor((Math.min(y, previous.y) - radius) * height))
+      const maxY = Math.min(height - 1, Math.ceil((Math.max(y, previous.y) + radius) * height))
+      for (let row = minY; row <= maxY; row++) for (let column = minX; column <= maxX; column++) {
+        const px = (column + .5) / width * aspect - startX, py = (row + .5) / height - startY
+        const along = Math.max(0, Math.min(1, (px * pathX + py * pathY) / lengthSquared))
+        const offsetX = px - pathX * along, offsetY = py - pathY * along
+        const distance = Math.hypot(offsetX, offsetY)
+        if (distance >= radius) continue
+        const t = distance / radius
+        const weight = 1 - t * t * (3 - 2 * t)
+        // Inward displacement with a small directional drag; no accumulating force.
+        const vx = -offsetX / Math.max(distance, .006) * .82 + pathX / length * .30
+        const vy = -offsetY / Math.max(distance, .006) * .82 + pathY / length * .30
+        const cap = Math.max(1, Math.hypot(vx, vy))
+        const nextX = vx / cap * weight, nextY = vy / cap * weight
+        const index = row * width + column
+        const currentStrength = Math.hypot(dx[index], dy[index]) * fade(time - born[index])
+        if (Math.hypot(nextX, nextY) >= currentStrength) {
+          dx[index] = nextX; dy[index] = nextY; born[index] = time
+        }
+      }
+      activeUntil = time + lifetime
+      previous = { x, y, time }
+    },
+    sample(time) {
+      if (activeUntil === -Infinity) return data
+      let changed = false
+      for (let index = 0; index < born.length; index++) {
+        if (born[index] === -Infinity) continue
+        const strength = fade(time - born[index])
+        if (!strength) born[index] = -Infinity
+        const red = 128 + Math.round(dx[index] * strength * 127)
+        const green = 128 + Math.round(dy[index] * strength * 127)
+        const offset = index * 4
+        if (data[offset] !== red || data[offset + 1] !== green) {
+          data[offset] = red; data[offset + 1] = green; changed = true
+        }
+      }
+      if (changed) version++
+      if (time >= activeUntil) activeUntil = -Infinity
+      return data
+    },
+    breakPath() { previous = null },
+    clear,
+  }
+}
+
+const trail=createPointerTrail()
+function route(ms){
+  const t=ms/1000
+  return [.5+.34*Math.sin(t*.78),.5+.185*Math.sin(1.56*t+.5)]
+}
+function seedWake(ms){
+  trail.clear()
+  for(let i=ms-2200;i<=ms;i+=20) trail.move(...route(i),i)
+}
+function waterRenderer(gl){
+  const program=gl.createProgram()
+  function attach(type,source){
+    const shader=gl.createShader(type)
+    gl.shaderSource(shader,source)
+    gl.compileShader(shader)
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
+    gl.attachShader(program,shader)
+    gl.deleteShader(shader)
+  }
+  attach(gl.VERTEX_SHADER,`
+    attribute vec2 position;
+    varying mediump vec2 uv;
+    void main(){
+      uv=position*vec2(.5,-.5)+.5;
+      gl_Position=vec4(position,0.,1.);
+    }`)
+  attach(gl.FRAGMENT_SHADER,`
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying mediump vec2 uv;
+    uniform sampler2D field;
+    uniform vec2 center;
+    uniform float aspect,t,power,paper;
+    void main(){
+      vec2 scale=vec2(aspect,1.);
+      vec2 delta=(uv-center)*scale;
+      float d=length(delta);
+      vec2 drag=(texture2D(field,uv).rg*255.-128.)*(.056/127.);
+      drag*=1.-power*(1.-smoothstep(.06,.15,d));
+      vec2 dent=-.020*power*(1.-smoothstep(.016,.108,d))*delta/max(d,.004);
+      vec2 pos=(uv-.5)*scale+drag+dent;
+      float x=pos.x,y=pos.y;
+      float l=sin(7.*x+4.*y+t),m=cos(13.*y-6.*x-t);
+      float p=y+.074*l+.019*m+.008*sin(32.*x+17.*y+t);
+      float q=x+.055*m+.03*l;
+      float line=abs(sin(75.*p+sin(14.*q)));
+      float mesh=abs(sin(45.*q+3.*p));
+      float light=.5+.5*cos(10.*p-4.*q+t);
+      float wake=min(1.,length(drag)*24.+power*exp(-500.*d*d));
+      float gleam=exp(-line*10.)*(.27+.68*light+wake)+exp(-mesh*14.)*.21;
+      float e=clamp((.12+.09*l+.08*m+.09*light+gleam*.69+wake*(.25+.18*sin(245.*p)))*
+                    max(.32,1.-.95*((uv.x-.48)*(uv.x-.48)+y*y)),0.,1.);
+      vec3 deep=vec3(2.+180.*e*e,26.+224.*e,33.+198.*e);
+      vec3 ink=vec3(249.,248.,242.)-vec3(212.,128.,124.)*e;
+      gl_FragColor=vec4(mix(deep,ink,paper)/255.,1.);
+    }`)
+  gl.linkProgram(program)
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+  const pos=gl.getAttribLocation(program,'position')
+  gl.enableVertexAttribArray(pos)
+  gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0)
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR)
+  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+  const u={}
+  for(const key of ['center','t','aspect','power','paper','field']) u[key]=gl.getUniformLocation(program,key)
+  gl.uniform1i(u.field,0)
+  let version=-1
+  return ms=>{
+    if(version!==trail.version){
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,trail.data)
+      version=trail.version
+    }
+    gl.viewport(0,0,canvas.width,canvas.height)
+    gl.uniform2f(u.center,cx,cy)
+    gl.uniform1f(u.t,ms*.00036%(2*Math.PI))
+    gl.uniform1f(u.aspect,canvas.width/canvas.height)
+    gl.uniform1f(u.power,power)
+    gl.uniform1f(u.paper,bg==='paper'?1:0)
+    gl.drawArrays(gl.TRIANGLES,0,3)
+  }
+}
+function fallback(ctx){
+  // Stroke displaced contours directly at field resolution.
+  return ms=>{
+    const paper=bg==='paper'
+    ctx.fillStyle=paper?'#faf8f0':'#05262f'
+    ctx.fillRect(0,0,width,height)
+    ctx.strokeStyle=paper?'#438c9566':'#89eddc77'
+    ctx.lineWidth=.6
+    ctx.beginPath()
+    for(let y=0;y<height;y+=3){
+      for(let x=0;x<width;x++){
+        const i=(y*width+x)*4
+        const X=x+(trail.data[i]-128)*.04
+        const Y=y+(trail.data[i+1]-128)*.04+3*Math.sin(x*.08+y*.1+ms*.00036)
+        if(x)ctx.lineTo(X,Y)
+        else ctx.moveTo(X,Y)
+      }
+    }
+    ctx.stroke()
+  }
+}
+const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false})
+let paint=gl?waterRenderer(gl):fallback(canvas.getContext('2d'))
+let manual=false,cx=.5,cy=.5,until=-1,power=1,aspect=0
+function steer(e){
+  if(motion.matches || document.hidden)return
+  if(!manual)trail.breakPath()
+  manual=true
+  until=clock+2400
+  cx=e.clientX/innerWidth
+  cy=e.clientY/innerHeight
+  power=1
+}
+canvas.addEventListener('pointerenter',steer)
+canvas.addEventListener('pointermove',steer)
+canvas.addEventListener('pointerdown',steer)
+canvas.addEventListener('pointerleave',()=>trail.breakPath())
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(raf)})
+canvas.addEventListener('webglcontextrestored',()=>{paint=waterRenderer(gl);sync()})
+function draw(ms,dt){
+  const scale=Math.min(devicePixelRatio||1,1600/Math.max(1,innerWidth,innerHeight))
+  const w=gl?Math.max(1,Math.round(innerWidth*scale)):width
+  const h=gl?Math.max(1,Math.round(innerHeight*scale)):height
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  const ratio=innerWidth/Math.max(1,innerHeight)
+  if(aspect!==ratio){
+    aspect=ratio
+    trail.setAspect(ratio)
+    if(!manual)seedWake(ms)
+  }
+  if(manual && ms>=until){manual=false;trail.breakPath();power=0}
+  if(!manual){
+    ;[cx,cy]=route(ms)
+    power=Math.min(1,power+dt/450)
+  }else power=Math.min(1,(until-ms)/450)
+  if(dt && (manual||power>0))trail.move(cx,cy,ms)
+  trail.sample(ms)
+  paint(ms)
+}
+sync()
+</script></body></html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流体水波焦散光丝</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}
+body[data-bg=paper]{background:#fcfaf4;color:#13282a}
+body[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}
+canvas{display:block;width:100%;height:100%}
+body[data-bg=dark]{background:radial-gradient(ellipse at 26% 15%,#12677b,#063147 51%,#021623)}
+canvas{filter:brightness(1.22) drop-shadow(0 0 9px #84faff99)}
+[data-bg=paper] canvas{filter:brightness(.32) saturate(2)}
+</style>
+<body><canvas></canvas>
+<script>
+'use strict'
+const canvas=document.querySelector('canvas')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const valid=value=>['dark','paper','grid'].includes(value)
+const initial=new URLSearchParams(location.search).get('bg')
+let bg=valid(initial)?initial:'dark'
+let clock=0, raf=0, last=null
+function tick(now){
+  if(document.hidden || motion.matches) return
+  const dt=last===null?0:Math.min(80,now-last)
+  last=now
+  clock+=dt
+  draw(clock,dt)
+  raf=requestAnimationFrame(tick)
+}
+function sync(){
+  cancelAnimationFrame(raf)
+  last=null
+  document.body.dataset.bg=bg
+  if(document.hidden) return
+  draw(clock,0)
+  if(!motion.matches) raf=requestAnimationFrame(tick)
+}
+window.addEventListener('message',({data})=>{
+  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}
+})
+document.addEventListener('visibilitychange',sync)
+motion.addEventListener('change',sync)
+window.addEventListener('resize',sync)
+
+let waterCausticsWidth = 160
+let waterCausticsHeight = 126
+
+const frameInterval = 1000 / 28
+const flowAngle = 26 * Math.PI / 180
+const flowCos = Math.cos(flowAngle)
+const flowSin = Math.sin(flowAngle)
+const acrossFlowCells = 2.9
+const alongFlowCells = acrossFlowCells / 1.35
+// Covers both warped sampling domains, including their neighboring cells.
+const firstSeedCell = -4
+const seedStride = 9
+const seedCount = seedStride ** 2
+
+function seedValue(column, row, salt) {
+  const hash = Math.sin(column * 127.1 + row * 311.7 + salt * 74.7) * 43758.5453
+  return hash - Math.floor(hash)
+}
+
+const seeds = Array.from({ length: seedCount }, (_, index) => {
+  const column = index % seedStride + firstSeedCell
+  const row = Math.floor(index / seedStride) + firstSeedCell
+  return {
+    x: column + .28 + .44 * seedValue(column, row, 1),
+    y: row + .28 + .44 * seedValue(column, row, 2),
+    phase: 2 * Math.PI * seedValue(column, row, 3),
+    speed: .22 + .18 * seedValue(column, row, 4),
+  }
+})
+const seedX = new Float64Array(seedCount)
+const seedY = new Float64Array(seedCount)
+
+function patchMask(x, y, t) {
+  const broad = .5 + .5 * Math.sin(6.9 * x + 4.1 * y - .17 * t)
+  const cross = .5 + .5 * Math.cos(4.7 * x - 8.3 * y + .13 * t)
+  const detail = .5 + .5 * Math.sin(3.7 * y - 10.1 * x + .09 * t)
+  const illumination = .58 * broad + .27 * cross + .15 * detail
+  return .14 + .86 * illumination ** 1.6
+}
+
+function ridgeLight(x, y, falloff) {
+  const column = Math.floor(x) - firstSeedCell - 1
+  const row = Math.floor(y) - firstSeedCell - 1
+  let nearest = Infinity
+  let nextNearest = Infinity
+  // The two nearest seeds determine the ridge between neighboring cells.
+  for (let offset = 0; offset < 3; offset++) {
+    const first = (row + offset) * seedStride + column
+    for (let i = first; i < first + 3; i++) {
+      const dx = x - seedX[i]
+      const dy = y - seedY[i]
+      const distance = dx * dx + dy * dy
+      if (distance < nearest) {
+        nextNearest = nearest
+        nearest = distance
+      } else if (distance < nextNearest) {
+        nextNearest = distance
+      }
+    }
+  }
+  const gap = Math.sqrt(nextNearest) - Math.sqrt(nearest)
+  return Math.max(0, 1 - falloff * gap) ** 3
+}
+
+function paintWaterCaustics(pixels, seconds) {
+  for (let i = 0; i < seedCount; i++) {
+    const { x, y, phase, speed } = seeds[i]
+    const angle = phase + speed * seconds
+    seedX[i] = x + .15 * Math.cos(angle)
+    seedY[i] = y + .11 * Math.sin(angle)
+  }
+
+  for (let y = 0, index = 0; y < waterCausticsHeight; y++) {
+    const v = (y + .5) / waterCausticsHeight
+    const centeredY = (v - .5) * waterCausticsHeight / Math.max(waterCausticsWidth,waterCausticsHeight)
+    for (let x = 0; x < waterCausticsWidth; x++, index += 4) {
+      const u = (x + .5) / waterCausticsWidth
+      const centeredX = (u - .5) * waterCausticsWidth / Math.max(waterCausticsWidth,waterCausticsHeight)
+      let px = alongFlowCells * (flowCos * centeredX + flowSin * centeredY)
+      let py = acrossFlowCells * (flowCos * centeredY - flowSin * centeredX)
+
+      // Each wave bends the domain perpendicular to its phase gradient.
+      // The two broad shears form the main curl. A smaller, faster wave adds detail.
+      const sweep = .29 * Math.sin(.9 * px + 2.5 * py + .23 * seconds)
+      px += .94 * sweep
+      py -= .34 * sweep
+      const cross = .16 * Math.sin(-2.1 * px + 1.4 * py - .19 * seconds + .8)
+      px += .55 * cross
+      py += .83 * cross
+      const ripple = .18 * Math.sin(3.7 * px - 3.3 * py - .31 * seconds + 1.7)
+      px -= .67 * ripple
+      py -= .75 * ripple
+
+      const primary = ridgeLight(px, py, 3.8)
+      const secondary = .32 * ridgeLight(px + .53, py - .47, 5.4)
+      const light = (primary + (1 - primary) * secondary) * patchMask(u, v, seconds)
+      pixels[index] = 183 + 62 * light
+      pixels[index + 1] = 238 + 17 * light
+      pixels[index + 2] = 247 + 8 * light
+      pixels[index + 3] = 255 * light
+    }
+  }
+}
+
+
+const ctx=canvas.getContext('2d')
+let pixels,next=0
+function draw(ms,dt){
+  if(dt && ms<next) return
+  next=ms+frameInterval-(ms%frameInterval)
+  const scale=Math.min(1,340/Math.max(innerWidth,innerHeight))
+  const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale))
+  if(!pixels || w!==canvas.width || h!==canvas.height){
+    waterCausticsWidth=canvas.width=w
+    waterCausticsHeight=canvas.height=h
+    pixels=ctx.createImageData(w,h)
+  }
+  paintWaterCaustics(pixels.data,ms/1000+9)
+  ctx.putImageData(pixels,0,0)
+}
+sync()
+</script></body></html>
