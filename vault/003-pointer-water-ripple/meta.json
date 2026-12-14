@@ -1,0 +1,49 @@
+{
+  "id": "003-pointer-water-ripple",
+  "index": "003",
+  "title": "鼠标水波扭曲与拖尾",
+  "subtitle": "Refracted Wake",
+  "category": "motion",
+  "subType": "interaction",
+  "tags": [
+    "指针",
+    "拖尾",
+    "折射",
+    "位移场"
+  ],
+  "techStack": [
+    "WebGL1",
+    "GLSL",
+    "JavaScript",
+    "Canvas 2D"
+  ],
+  "aspectRatio": 1.38,
+  "defaultPreviewBg": "dark",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "Myweb / src/garden/pointerTrail.ts + scene.ts + shaders.ts",
+  "createdAt": "2026-12-14",
+  "modelHint": "WebGL1 + GLSL",
+  "palette": [
+    "#011C22",
+    "#09615F",
+    "#8EEEDF"
+  ],
+  "params": [
+    {
+      "key": "影响半径",
+      "value": "约为画面高度的八分之一"
+    },
+    {
+      "key": "拖尾平复时长",
+      "value": "约 2.2 秒"
+    },
+    {
+      "key": "自动缓游",
+      "value": "停手 2.4 秒后渐入"
+    }
+  ]
+}

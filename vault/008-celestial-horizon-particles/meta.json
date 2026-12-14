@@ -1,0 +1,57 @@
+{
+  "id": "008-celestial-horizon-particles",
+  "index": "008",
+  "hasLiveDemo": true,
+  "defaultPreviewBg": "dark",
+  "createdAt": "2026-12-14",
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "title": "深空天穹星尘弧光",
+  "subtitle": "Celestial Horizon Particles",
+  "category": "motion",
+  "subType": "particle-horizon",
+  "tags": [
+    "星空",
+    "粒子弧光",
+    "十字星芒",
+    "深空发布"
+  ],
+  "techStack": [
+    "WebGL1",
+    "GLSL",
+    "Additive Blending"
+  ],
+  "aspectRatio": 1.6,
+  "source": "GPT-6.3 Astra 发布弹窗视觉反推",
+  "modelHint": "原生 WebGL1（零 Three.js）",
+  "palette": [
+    "#02040A",
+    "#D8F0FF",
+    "#4F8BFF",
+    "#FFD8A8"
+  ],
+  "params": [
+    {
+      "key": "弧顶",
+      "value": "水平居中，距顶 24%"
+    },
+    {
+      "key": "粒子",
+      "value": "桌面 4800，移动 2400，82% 沿弧"
+    },
+    {
+      "key": "暖星",
+      "value": "7%，分布在弧外缘与远景"
+    },
+    {
+      "key": "合成",
+      "value": "SRC_ALPHA, ONE"
+    },
+    {
+      "key": "光针",
+      "value": "四向指数衰减，约 12 秒呼吸"
+    }
+  ]
+}

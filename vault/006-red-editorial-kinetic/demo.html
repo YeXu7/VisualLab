@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>红白编辑部动效粗野主义</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}
+body[data-bg=paper]{background:#fcfaf4;color:#13282a}
+body[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}
+canvas{display:block;width:100%;height:100%}
+
+:root{--paper:#FCFAF4;--red:#E5392D;--ink:#161514;--line:rgba(229,57,45,.72);--faint:rgba(229,57,45,.18)}
+body{display:grid;place-items:center}
+main{position:relative;width:94vw;height:92vh;padding:2vmin;background:var(--paper);color:var(--ink);display:grid;grid-template-rows:auto auto 1fr auto;gap:1.5vh;font:clamp(9px,1.8vmin,16px) monospace}
+header,footer,h1{display:flex;align-items:center;justify-content:space-between;margin:0}
+header{border-bottom:1px solid var(--red);padding-bottom:1.2vh;color:var(--red)}
+h1{font:normal min(15vw,19vh)/.92 'Times New Roman',serif;letter-spacing:-.08em}
+i{color:var(--red);padding-right:.1em}
+b{font:bold 3vmin sans-serif;letter-spacing:.1em;writing-mode:vertical-rl}
+figure{position:relative;margin:0;border:1px solid var(--line);min-height:0;background-image:linear-gradient(var(--faint) 1px,transparent 1px),linear-gradient(90deg,var(--faint) 1px,transparent 1px);background-size:10% 25%}
+figure:before,figure:after{content:'+';position:absolute;color:var(--red);font:3vmin/1 monospace}
+figure:before{top:-1.5vmin;left:-.9vmin}
+figure:after{bottom:-1.5vmin;right:-.9vmin}
+canvas{position:absolute;inset:0}
+#grain{pointer-events:none;opacity:.12}
+small{position:absolute;top:1em;left:1em;color:#a4241b}
+footer span{color:#6F6A62}
+
+</style>
+<body><main><header>FIELD STUDIES　/　06 <span>流动档案　+　2026</span></header>
+<h1><span>Tidal <i>Atlas</i></span><b>潮汐图谱</b></h1>
+<figure><canvas></canvas><small>FIG 06.1　/　群游</small></figure>
+<footer>移动指针，改变流向 <span>PLATE VI　　↗ 31° N</span></footer><canvas id="grain"></canvas></main>
+<script>
+'use strict'
+const canvas=document.querySelector('canvas')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const valid=value=>['dark','paper','grid'].includes(value)
+const initial=new URLSearchParams(location.search).get('bg')
+let bg=valid(initial)?initial:'paper'
+let clock=0, raf=0, last=null
+function tick(now){
+  if(document.hidden || motion.matches) return
+  const dt=last===null?0:Math.min(80,now-last)
+  last=now
+  clock+=dt
+  draw(clock,dt)
+  raf=requestAnimationFrame(tick)
+}
+function sync(){
+  cancelAnimationFrame(raf)
+  last=null
+  document.body.dataset.bg=bg
+  if(document.hidden) return
+  draw(clock,0)
+  if(!motion.matches) raf=requestAnimationFrame(tick)
+}
+window.addEventListener('message',({data})=>{
+  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}
+})
+document.addEventListener('visibilitychange',sync)
+motion.addEventListener('change',sync)
+window.addEventListener('resize',sync)
+
+
+const ctx=canvas.getContext('2d')
+const grain=document.getElementById('grain')
+let seed=63
+function random(){seed=seed*16807%2147483647;return seed/2147483647}
+const dots=Array.from({length:1650},()=>[random(),random()*2-1,random(),random()])
+let x=.5,y=.5,tx=.5,ty=.5,active=false
+document.onpointermove=e=>{
+  const box=canvas.getBoundingClientRect()
+  tx=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))
+  ty=Math.max(0,Math.min(1,(e.clientY-box.top)/box.height))
+  active=true
+}
+document.documentElement.onpointerleave=()=>active=false
+function draw(ms,dt){
+  const dpr=Math.min(devicePixelRatio,2)
+  const w=canvas.clientWidth,h=canvas.clientHeight
+  if(!w||!h)return
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)||!grain.dataset.ready){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+    ctx.setTransform(dpr,0,0,dpr,0,0)
+    grain.width=grain.clientWidth;grain.height=grain.clientHeight
+    const g=grain.getContext('2d'),image=g.createImageData(grain.width,grain.height)
+    for(let i=3;i<image.data.length;i+=4)image.data[i]=random()*85
+    g.putImageData(image,0,0)
+    grain.dataset.ready='1'
+  }
+  const t=ms*.001, ease=1-Math.exp(-dt/330)
+  x+=((active?tx:.5+.22*Math.sin(t*.47))-x)*ease
+  y+=((active?ty:.5+.24*Math.cos(t*.72))-y)*ease
+  ctx.clearRect(0,0,w,h)
+  ctx.fillStyle='#E5392D'
+  const s=Math.min(w*.68,h*1.43)
+  const count=w<520?650:1650
+  for(let i=0;i<count;i++){
+    const [u,v,a,b]=dots[i]
+    const waist=u<.28?.028+.21*(1-u/.28)**1.6:.024+.183*Math.sin(Math.PI*((u-.28)/.72)**1.45)**.72
+    const wave=.089*Math.sin(6*u-1.9*t+.7*b)*(1-u)
+    const px=w*(.5+.29*(x-.5))+s*(u-.5+.014*Math.sin(t+v*6))
+    const py=h*(.5+.32*(y-.5))+s*(waist*v+wave+(u-.5)*((y-.5)*.33-.13))
+    ctx.globalAlpha=.42+.58*b
+    ctx.beginPath()
+    ctx.arc(px,py,Math.max(.5,s*(.0014+.0039*a)*(w<520?1.48:1)),0,Math.PI*2)
+    ctx.fill()
+  }
+}
+sync()
+</script></body></html>

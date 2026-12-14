@@ -1,0 +1,52 @@
+{
+  "id": "005-brutal-editorial-qa",
+  "index": "005",
+  "title": "粗野主义编辑部审稿风",
+  "subtitle": "Design Proof",
+  "category": "style",
+  "subType": "editorial-system",
+  "tags": [
+    "审稿",
+    "批注",
+    "硬边框",
+    "语义配色"
+  ],
+  "techStack": [
+    "CSS Variables",
+    "Design Rules"
+  ],
+  "aspectRatio": 0.84,
+  "defaultPreviewBg": "paper",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "visual-style-brutalism / SKILL.md + references/style-dna.md",
+  "createdAt": "2026-12-14",
+  "modelHint": "CSS Variables + Design Rules",
+  "palette": [
+    "#161614",
+    "#F3F1E6",
+    "#FF542B"
+  ],
+  "params": [
+    {
+      "key": "结构",
+      "value": "主框 1.5–3px，内部细线"
+    },
+    {
+      "key": "圆角",
+      "value": "0–4px"
+    },
+    {
+      "key": "配色",
+      "value": "从当前品牌提取，确认后映射 5–8 色"
+    },
+    {
+      "key": "报告焦点",
+      "value": "最多一处大色块，批注与卡片同选"
+    }
+  ],
+  "skillName": "visual-style-brutalism"
+}

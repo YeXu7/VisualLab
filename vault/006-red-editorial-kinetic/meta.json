@@ -1,0 +1,53 @@
+{
+  "id": "006-red-editorial-kinetic",
+  "index": "006",
+  "title": "红白编辑部动效粗野主义",
+  "subtitle": "Kinetic Archive",
+  "category": "style",
+  "subType": "kinetic-editorial",
+  "tags": [
+    "红白",
+    "纸纹",
+    "鱼群",
+    "双语排版"
+  ],
+  "techStack": [
+    "Canvas 2D",
+    "CSS Grid"
+  ],
+  "aspectRatio": 1.08,
+  "defaultPreviewBg": "paper",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "visual-style-red-editorial-kinetic / SKILL.md + references/style-dna.md",
+  "createdAt": "2026-12-14",
+  "modelHint": "Canvas 2D + CSS Grid",
+  "palette": [
+    "#FCFAF4",
+    "#E5392D",
+    "#161514",
+    "#6F6A62"
+  ],
+  "params": [
+    {
+      "key": "纸白 / 红 / 墨 / 灰",
+      "value": "70 / 20 / 8 / 2"
+    },
+    {
+      "key": "技术线",
+      "value": "0.5–1px，选中可至 1.5px"
+    },
+    {
+      "key": "纸纹",
+      "value": "透明度从 0.12 起调"
+    },
+    {
+      "key": "动效",
+      "value": "一个主动作引导内容显现"
+    }
+  ],
+  "skillName": "visual-style-red-editorial-kinetic"
+}

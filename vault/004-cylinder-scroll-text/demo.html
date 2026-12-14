@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 圆柱滚筒逐行视差文字</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:100vw;height:100vh;overflow:hidden;background:#051517;color:#eeeede;font-family:Arial,sans-serif}
+body[data-bg=paper]{background:#fcfaf4;color:#13282a}
+body[data-bg=grid]{background-color:#13272b;background-image:linear-gradient(#a5e5db26 1px,transparent 1px),linear-gradient(90deg,#a5e5db26 1px,transparent 1px);background-size:32px 32px}
+canvas{display:block;width:100%;height:100%}
+
+body[data-bg=dark]{background:radial-gradient(ellipse at center,#24242b,#09090c 78%)}
+body{--accent:#d5f591;--x:-400px;--y:-400px;--power:0}
+[data-bg=paper]{--accent:#436118}
+header,footer{position:absolute;left:6%;right:6%;display:flex;align-items:center;justify-content:space-between;font:clamp(8px,2.5vmin,11px) monospace;letter-spacing:.12em}
+header{top:5%;padding-bottom:1.5vh;border-bottom:1px solid #8886}
+footer{bottom:4%;gap:5%}
+input{width:100%;height:20px;background:transparent;appearance:none;cursor:ew-resize;accent-color:var(--accent)}
+input::-webkit-slider-runnable-track{height:2px;background:#8889}
+input::-webkit-slider-thumb{appearance:none;background:var(--accent);width:14px;height:14px;border-radius:50%;margin-top:-6px}
+main{position:absolute;inset:13% 0;overflow:hidden;mask-image:linear-gradient(transparent,black 22% 71%,transparent)}
+section{position:absolute;inset:0;mask-image:radial-gradient(ellipse 100px 60px at var(--x) var(--y),rgba(0,0,0,calc(1 - var(--power))),black)}
+section+section{filter:blur(4px);mask-image:radial-gradient(ellipse 100px 60px at var(--x) var(--y),rgba(0,0,0,var(--power)),transparent);pointer-events:none}
+div{position:absolute;width:100%;text-align:center;font:italic min(13vw,10vh)/1 'Times New Roman',serif;letter-spacing:-.055em;white-space:nowrap}
+div:nth-child(even){font: bold min(10vw,8.2vh)/1 Arial;letter-spacing:-.065em;text-transform:uppercase}
+i{position:absolute;top:50%;left:4%;width:9px;height:1px;background:var(--accent)}
+i+i{left:auto;right:4%}
+
+</style>
+<body><header><b>04 / CYLINDER</b><span>逐行阅读</span></header>
+<main><section></section><section aria-hidden="true"></section></main><i></i><i></i>
+<footer><output>50%</output><input aria-label="滚动进度" type="range" min="0" max="1000" value="500"><span>100</span></footer>
+<script>
+'use strict'
+const canvas=document.querySelector('canvas')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const valid=value=>['dark','paper','grid'].includes(value)
+const initial=new URLSearchParams(location.search).get('bg')
+let bg=valid(initial)?initial:'dark'
+let clock=0, raf=0, last=null
+function tick(now){
+  if(document.hidden || motion.matches) return
+  const dt=last===null?0:Math.min(80,now-last)
+  last=now
+  clock+=dt
+  draw(clock,dt)
+  raf=requestAnimationFrame(tick)
+}
+function sync(){
+  cancelAnimationFrame(raf)
+  last=null
+  document.body.dataset.bg=bg
+  if(document.hidden) return
+  draw(clock,0)
+  if(!motion.matches) raf=requestAnimationFrame(tick)
+}
+window.addEventListener('message',({data})=>{
+  if(data?.type==='visual-lab:set-bg' && valid(data.bg)){bg=data.bg;sync()}
+})
+document.addEventListener('visibilitychange',sync)
+motion.addEventListener('change',sync)
+window.addEventListener('resize',sync)
+
+const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
+const radians = (degrees) => degrees * Math.PI / 180
+const readingPerspective = 420
+const readingVelocityLimit = .95
+const readingVelocitySettleMs = 360
+
+function readingArc(position) {
+  const offset = clamp((position - .5) * 2, -1, 1)
+  return { angle: offset === 0 ? 0 : -44 * offset, depth: offset === 0 ? 0 : -72 * offset * offset }
+}
+function readingStagger(position, velocity) {
+  if (velocity === 0 || position === .5) return 0
+  const offset = clamp((position - .5) * 2, -1, 1)
+  return 18 * offset * clamp(velocity / readingVelocityLimit, -1, 1)
+}
+/** Finite smooth tail: no persistent RAF or almost-transparent shadow at rest. */
+function decayVelocity(velocity, elapsed) {
+  const t = clamp(elapsed / readingVelocitySettleMs, 0, 1)
+  return velocity * (1 - t) ** 2
+}
+function readingEcho(velocity) {
+  const power = clamp(Math.abs(velocity) / readingVelocityLimit, 0, 1)
+  if (power < .001) return ''
+  const near = (6 * power).toFixed(2), nearAlpha = (.38 * power).toFixed(4)
+  const far = (16 * power).toFixed(2), farAlpha = (.20 * power).toFixed(4)
+  return [
+    `0 ${near}px 2px rgba(229, 229, 218, ${nearAlpha})`,
+    `0 -${near}px 2px rgba(229, 229, 218, ${nearAlpha})`,
+    `0 ${far}px 6px rgba(229, 229, 218, ${farAlpha})`,
+    `0 -${far}px 6px rgba(229, 229, 218, ${farAlpha})`,
+  ].join(', ')
+}
+
+const slider=document.querySelector('input'),meter=document.querySelector('output')
+const words=['Beyond','distance','A letter','unfolds','In the','silence','Between','the lines','Gravity','of light','A quiet','rotation','Through','the page','Into air']
+const layers=[...document.querySelectorAll('section')].map(section=>words.map(word=>{
+  const line=document.createElement('div')
+  line.textContent=word
+  section.append(line)
+  return line
+}))
+let progress=.5,manual=false,velocity=0,changed=0,focus=0,hover=false
+function move(value){
+  manual=true
+  const p=clamp(value,0,1)
+  velocity=clamp((p-progress)*innerHeight/Math.max(16,Math.min(60,clock-changed)),-.95,.95)
+  changed=clock
+  progress=p
+  if(!document.hidden) draw(clock,0)
+}
+slider.addEventListener('input',()=>move(slider.valueAsNumber/1000))
+slider.addEventListener('pointerdown',()=>{manual=true})
+window.addEventListener('wheel',e=>{
+  e.preventDefault()
+  move(progress+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)/1800)
+},{passive:false})
+const stage=document.querySelector('main')
+stage.onpointermove=e=>{
+  hover=true
+  document.body.style.setProperty('--x',e.clientX+'px')
+  document.body.style.setProperty('--y',e.clientY-stage.offsetTop+'px')
+}
+stage.onpointerleave=()=>hover=false
+function draw(ms,dt){
+  const reduced=motion.matches
+  if(!manual && !reduced) progress=.5+.46*Math.sin(ms/14500)
+  focus=reduced?0:clamp(focus+(hover?dt/180:-dt/380),0,1)
+  document.body.style.setProperty('--power',focus)
+  const speed=reduced?0:decayVelocity(velocity,ms-changed)
+  const echo=readingEcho(speed).replaceAll('229, 229, 218',bg==='paper'?'24, 46, 46':'229, 229, 218')
+  slider.value=Math.round(progress*1000)
+  meter.value=Math.round(progress*100)+'%'
+  words.forEach((word,i)=>{
+    const pos=.5+(i-progress*(words.length-1))/7
+    const arc=readingArc(pos)
+    const edge=clamp(Math.max((.18-pos)/.275,(pos-.78)/.36),0,1)
+    for(const layer of layers){
+      const s=layer[i].style
+      s.display=pos<-.15||pos>1.15?'none':'block'
+      s.top=pos*100+'%'
+      s.transform='translateY(-50%) perspective(420px) translate3d(0,'+readingStagger(pos,speed)+'px,'+arc.depth+'px) rotateX('+arc.angle+'deg)'
+      s.textShadow=echo
+      s.filter='blur('+5*edge*edge*(3-2*edge)+'px)'
+      s.opacity=1-.8*Math.abs(2*pos-1)**1.5
+    }
+  })
+}
+sync()
+</script></body></html>

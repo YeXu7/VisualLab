@@ -1,0 +1,51 @@
+{
+  "id": "004-cylinder-scroll-text",
+  "index": "004",
+  "title": "3D 圆柱滚筒逐行视差文字",
+  "subtitle": "The Reading Cylinder",
+  "category": "motion",
+  "subType": "typography",
+  "tags": [
+    "文字",
+    "视差",
+    "滚轮",
+    "虚焦"
+  ],
+  "techStack": [
+    "CSS 3D",
+    "JavaScript"
+  ],
+  "aspectRatio": 0.9,
+  "defaultPreviewBg": "dark",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "Myweb / src/hooks/heroReadingEffects.ts + useHeroReading.ts + styles/hero-reading.css + garden/readingDefocus.ts",
+  "createdAt": "2026-12-14",
+  "modelHint": "CSS 3D + JavaScript",
+  "palette": [
+    "#101013",
+    "#E5E5DA",
+    "#D5F591"
+  ],
+  "params": [
+    {
+      "key": "阅读焦点",
+      "value": "中央正视，两端渐虚"
+    },
+    {
+      "key": "边缘倾角",
+      "value": "上下反向，最大约 44°"
+    },
+    {
+      "key": "滚动余势",
+      "value": "约 0.36 秒收稳"
+    },
+    {
+      "key": "局部虚焦",
+      "value": "约 0.18 秒进入、0.38 秒释放"
+    }
+  ]
+}

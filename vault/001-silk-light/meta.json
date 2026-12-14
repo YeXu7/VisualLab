@@ -1,0 +1,48 @@
+{
+  "id": "001-silk-light",
+  "index": "001",
+  "title": "冷青白柔焦丝绸光雾",
+  "subtitle": "Silk Light",
+  "category": "motion",
+  "subType": "shader-light",
+  "tags": [
+    "丝绸",
+    "冷光",
+    "柔焦",
+    "雾"
+  ],
+  "techStack": [
+    "WebGL1",
+    "GLSL"
+  ],
+  "aspectRatio": 1.28,
+  "defaultPreviewBg": "dark",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "Myweb / src/garden/silkLight.ts + paperGalleryShaders.ts",
+  "createdAt": "2026-12-14",
+  "modelHint": "WebGL1 + GLSL",
+  "palette": [
+    "#051517",
+    "#144742",
+    "#5CB3AB",
+    "#E0F7F2"
+  ],
+  "params": [
+    {
+      "key": "主光色调",
+      "value": "冷青白单色柔焦"
+    },
+    {
+      "key": "折痕质感",
+      "value": "窄亮芯、宽雾边"
+    },
+    {
+      "key": "副光节奏",
+      "value": "反向慢漂，约为主光的四分之三速度"
+    }
+  ]
+}

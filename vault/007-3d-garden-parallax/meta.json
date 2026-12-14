@@ -1,0 +1,53 @@
+{
+  "id": "007-3d-garden-parallax",
+  "index": "007",
+  "title": "首屏 3D 空间透视偏移",
+  "subtitle": "Unified 3D Orbital Parallax Depth",
+  "category": "motion",
+  "subType": "3d-parallax",
+  "tags": [
+    "轨道相机",
+    "景深",
+    "花园",
+    "滚动视差"
+  ],
+  "techStack": [
+    "CSS 3D",
+    "Canvas 2D",
+    "JavaScript"
+  ],
+  "aspectRatio": 1.32,
+  "defaultPreviewBg": "dark",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "Myweb / src/garden/gardenDepthMotion.ts + gardenDepthLayout.ts + gardenDepthScene.ts + docs/garden-depth-review-20261204.md",
+  "createdAt": "2026-12-14",
+  "modelHint": "CSS 3D + Canvas 2D",
+  "palette": [
+    "#010C11",
+    "#063236",
+    "#226962",
+    "#ADF2E1"
+  ],
+  "params": [
+    {
+      "key": "相机视角",
+      "value": "58° 广角透视"
+    },
+    {
+      "key": "指针跟随",
+      "value": "约 0.24 秒柔和阻尼"
+    },
+    {
+      "key": "水面浮力",
+      "value": "上下约 2–5 像素，轻摆约 1°–2°"
+    },
+    {
+      "key": "纵深顺序",
+      "value": "水光、花叶与薄网、标尺、树影"
+    }
+  ]
+}

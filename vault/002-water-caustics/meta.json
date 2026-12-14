@@ -1,0 +1,48 @@
+{
+  "id": "002-water-caustics",
+  "index": "002",
+  "title": "流体水波焦散光丝",
+  "subtitle": "Water Caustics",
+  "category": "motion",
+  "subType": "procedural-light",
+  "tags": [
+    "水下",
+    "焦散",
+    "流体",
+    "光丝"
+  ],
+  "techStack": [
+    "Canvas 2D",
+    "Voronoi"
+  ],
+  "aspectRatio": 0.96,
+  "defaultPreviewBg": "dark",
+  "hasLiveDemo": true,
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "source": "Myweb / src/garden/waterCaustics.ts",
+  "createdAt": "2026-12-14",
+  "modelHint": "Canvas 2D + Voronoi",
+  "palette": [
+    "#021623",
+    "#09546A",
+    "#B7EEF7",
+    "#F5FFFF"
+  ],
+  "params": [
+    {
+      "key": "水流方向",
+      "value": "斜向约 26°"
+    },
+    {
+      "key": "光斑形态",
+      "value": "顺流拉长约三成"
+    },
+    {
+      "key": "光丝层级",
+      "value": "主丝明亮，副丝细淡间断"
+    }
+  ]
+}

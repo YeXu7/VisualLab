@@ -1,0 +1,54 @@
+{
+  "id": "009-ascii-phosphor",
+  "index": "009",
+  "hasLiveDemo": true,
+  "defaultPreviewBg": "dark",
+  "createdAt": "2026-12-14",
+  "cover": "media/cover.png",
+  "references": [
+    "media/cover.png"
+  ],
+  "title": "微光 ASCII 字符矩阵风",
+  "subtitle": "Phosphor ASCII Matrix",
+  "category": "style",
+  "subType": "ascii-system",
+  "skillName": "visual-style-ascii",
+  "tags": [
+    "ASCII",
+    "字符矩阵",
+    "像素主标",
+    "等宽秩序"
+  ],
+  "techStack": [
+    "Canvas 2D",
+    "SVG Pixel Type",
+    "Design Rules"
+  ],
+  "aspectRatio": 1.25,
+  "source": "visual-style-ascii / SKILL.md + references/style-dna.md",
+  "modelHint": "Canvas 2D + Design Rules",
+  "palette": [
+    "#050608",
+    "#E8F5FF",
+    "#8EB8FF",
+    "#6369D1"
+  ],
+  "params": [
+    {
+      "key": "光场占比",
+      "value": "主体 30–45%，底部透明羽化"
+    },
+    {
+      "key": "像素主标",
+      "value": "5–7 行，仅 1–3 个英文词"
+    },
+    {
+      "key": "中文正文",
+      "value": "现代无衬线，行高 1.6–1.75"
+    },
+    {
+      "key": "刷新策略",
+      "value": "24–30fps，离屏停绘，移动减半"
+    }
+  ]
+}
