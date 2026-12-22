@@ -36,6 +36,25 @@ input::-moz-range-thumb{background:#cefff3;width:9px;height:9px;border:0}
 <label>01 <input aria-label="相机推进" type="range" min="0" max="1000" value="0"> 04</label>
 <script>
 'use strict'
+const controls={
+  fov: {min:40, max:75, default:58},
+  damping: {min:0.1, max:0.6, default:0.24},
+  floatAmp: {min:0, max:2, default:1}
+}
+const params=Object.fromEntries(Object.entries(controls).map(([id,c])=>[id,c.default]))
+window.addEventListener('message',({source,data})=>{
+  if(source!==parent || data?.type!=='visual-lab:set-params' || !data.params)return
+  let changed=false
+  for(const [id,{min,max}] of Object.entries(controls)){
+    const value=data.params[id]
+    if(!Number.isFinite(value))continue
+    const nextValue=Math.max(min,Math.min(max,value))
+    if(params[id]!==nextValue){params[id]=nextValue;changed=true}
+  }
+  if(!changed)return
+  document.querySelector('#focus span').textContent='03 \u00a0 / \u00a0 '+params.fov+'°'
+  if(motion.matches && !document.hidden)render(0)
+})
 // Paint once in local plane coordinates. Animation only changes the camera and poses.
 const {sin,cos,exp,abs,sqrt,PI,atan2,min,max}=Math
 const clamp=x=>min(1,max(0,x))
@@ -209,7 +228,7 @@ window.addEventListener('wheel',e=>{
   slider.value=Number(slider.value)+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)*.65
 },{passive:false})
 function dampPointer(value,target,dt){
-  return value+(target-value)*(1-exp(-min(64,dt)/240))
+  return value+(target-value)*(1-exp(-min(64,dt)/(params.damping*1000)))
 }
 function render(dt){
   const still=motion.matches
@@ -220,7 +239,7 @@ function render(dt){
   y=still?0:dampPointer(y,ty,dt)
   progress=still?0:dampPointer(progress,slider.value/1000,dt)
   const w=innerWidth,h=innerHeight,aspect=w/h
-  const f=h/(2*Math.tan(58*PI/360))
+  const f=h/(2*Math.tan(params.fov*PI/360))
   stage.style.perspective=f+'px'
   // Orbit around a point behind the water so every depth moves against the pointer.
   // D is the neutral camera distance, in CSS pixels. Scale cancels initial foreshortening.
@@ -239,7 +258,7 @@ function render(dt){
   layers[5].style.opacity=1-clamp((progress-.25)/.75)**2
   layers[1].style.opacity=.91+bob*.085
   floats.forEach(({tile},i)=>{
-    const wave=still?0:sin(t*(.78+.035*i)+i*2)
+    const wave=still?0:sin(t*(.78+.035*i)+i*2)*params.floatAmp
     tile.style.transform='translateY('+wave*3.6+'px) rotate('+wave*.027+'rad)'
   })
 }

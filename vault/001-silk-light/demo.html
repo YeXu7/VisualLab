@@ -15,6 +15,24 @@ body.fallback canvas{background:radial-gradient(ellipse at 33% 42%,#aeddd5,trans
 <body><canvas></canvas>
 <script>
 'use strict'
+const controls={
+  speed: {min:0.2, max:2.2, default:1},
+  softness: {min:0.5, max:1.8, default:1},
+  intensity: {min:0.4, max:1.6, default:1}
+}
+const params=Object.fromEntries(Object.entries(controls).map(([id,c])=>[id,c.default]))
+window.addEventListener('message',({source,data})=>{
+  if(source!==parent || data?.type!=='visual-lab:set-params' || !data.params)return
+  let changed=false
+  for(const [id,{min,max}] of Object.entries(controls)){
+    const value=data.params[id]
+    if(!Number.isFinite(value))continue
+    const nextValue=Math.max(min,Math.min(max,value))
+    if(params[id]!==nextValue){params[id]=nextValue;changed=true}
+  }
+  if(!changed)return
+  if(motion.matches && !document.hidden)draw(clock,0)
+})
 const canvas=document.querySelector('canvas')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const valid=value=>['dark','paper','grid'].includes(value)
@@ -25,7 +43,7 @@ function tick(now){
   if(document.hidden || motion.matches) return
   const dt=last===null?0:Math.min(80,now-last)
   last=now
-  clock+=dt
+  clock+=dt*params.speed
   draw(clock,dt)
   raf=requestAnimationFrame(tick)
 }
@@ -47,7 +65,7 @@ window.addEventListener('resize',sync)
 const silkBackgroundFragment = `
   precision highp float;
   uniform vec2 uResolution;
-  uniform float uTime;
+  uniform float uTime, softness, intensity;
   const float uSeed = 1.0;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
@@ -75,6 +93,7 @@ const silkBackgroundFragment = `
     vec2 r = p + (q - 0.5) * 1.45;
     float d = abs(sin(r.x * 2.2 - r.y * 1.65 + t * 0.42 + phase));
     float bloom = smoothstep(0.32, 0.86, silkFbm(r * 0.85 - vec2(t * 0.18, t * 0.12) + phase));
+    d /= softness;
     return exp(-d * 1.95) * (0.45 + 0.55 * bloom) + exp(-d * 4.4) * bloom * 0.88;
   }
   float silkEnergy(vec2 p, float t, float phase) {
@@ -96,7 +115,7 @@ const silkBackgroundFragment = `
     vec2 centered = uv - 0.5;
     vec2 p = centered * (uResolution / uResolution.y) * 2.15;
     float feather = 1.0 - smoothstep(0.22, 0.93, length(centered * vec2(1.25, 1.4)));
-    vec3 light = silkColor(silkEnergy(p, uTime, uSeed)) * feather;
+    vec3 light = silkColor(silkEnergy(p, uTime, uSeed)) * feather * intensity;
     // Premultiplied output keeps the unlit canvas transparent over the garden.
     gl_FragColor = vec4(light, max(light.r, max(light.g, light.b)));
   }
@@ -158,6 +177,8 @@ function createSilkLight(canvas) {
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
   const resolution = gl.getUniformLocation(program, 'uResolution')
   const time = gl.getUniformLocation(program, 'uTime')
+  const softness = gl.getUniformLocation(program, 'softness')
+  const intensity = gl.getUniformLocation(program, 'intensity')
 
   return {
     draw(seconds, width, height) {
@@ -170,6 +191,8 @@ function createSilkLight(canvas) {
       gl.viewport(0, 0, w, h)
       gl.uniform2f(resolution, w, h)
       gl.uniform1f(time, seconds)
+      gl.uniform1f(softness, params.softness)
+      gl.uniform1f(intensity, params.intensity)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     destroy() {

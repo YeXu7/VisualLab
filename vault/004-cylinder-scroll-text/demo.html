@@ -32,6 +32,24 @@ i+i{left:auto;right:4%}
 <footer><output>50%</output><input aria-label="滚动进度" type="range" min="0" max="1000" value="500"><span>100</span></footer>
 <script>
 'use strict'
+const controls={
+  tilt: {min:16, max:60, default:44},
+  depth: {min:0.6, max:1.6, default:1},
+  damping: {min:0.15, max:0.7, default:0.36}
+}
+const params=Object.fromEntries(Object.entries(controls).map(([id,c])=>[id,c.default]))
+window.addEventListener('message',({source,data})=>{
+  if(source!==parent || data?.type!=='visual-lab:set-params' || !data.params)return
+  let changed=false
+  for(const [id,{min,max}] of Object.entries(controls)){
+    const value=data.params[id]
+    if(!Number.isFinite(value))continue
+    const nextValue=Math.max(min,Math.min(max,value))
+    if(params[id]!==nextValue){params[id]=nextValue;changed=true}
+  }
+  if(!changed)return
+  if(motion.matches && !document.hidden)draw(clock,0)
+})
 const canvas=document.querySelector('canvas')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const valid=value=>['dark','paper','grid'].includes(value)
@@ -65,11 +83,10 @@ const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
 const radians = (degrees) => degrees * Math.PI / 180
 const readingPerspective = 420
 const readingVelocityLimit = .95
-const readingVelocitySettleMs = 360
 
 function readingArc(position) {
   const offset = clamp((position - .5) * 2, -1, 1)
-  return { angle: offset === 0 ? 0 : -44 * offset, depth: offset === 0 ? 0 : -72 * offset * offset }
+  return { angle: offset === 0 ? 0 : -params.tilt * offset, depth: offset === 0 ? 0 : -72 * params.depth * offset * offset }
 }
 function readingStagger(position, velocity) {
   if (velocity === 0 || position === .5) return 0
@@ -78,7 +95,7 @@ function readingStagger(position, velocity) {
 }
 /** Finite smooth tail: no persistent RAF or almost-transparent shadow at rest. */
 function decayVelocity(velocity, elapsed) {
-  const t = clamp(elapsed / readingVelocitySettleMs, 0, 1)
+  const t = clamp(elapsed / (params.damping * 1000), 0, 1)
   return velocity * (1 - t) ** 2
 }
 function readingEcho(velocity) {
