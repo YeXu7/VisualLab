@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { X, ChevronLeft, ChevronRight, Image, Play, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import { Tool, bgNames } from './Icons'
 import { Copy, LiveFrame, Media, Tags } from './Shared'
-import { backgrounds } from './lib/sandboxBridge'
+import { backgrounds, defaultParamValues, formatParamValue, hasCustomParams } from './lib/sandboxBridge'
 import { copyPack, styleContextPack } from './lib/copyPack'
-import type { AssetRecord } from './types/assets'
+import type { AssetRecord, ReferenceItemRecord } from './types/assets'
 
 // A deliberately small Markdown subset. Text and code only ever become React text nodes.
 function inline(line: string) {
@@ -52,20 +52,87 @@ export function Markdown({ text }: { text: string }) {
   return <div className="notes">{blocks}</div>
 }
 
-function Stage({ a, full, expand }: { a: AssetRecord; full: boolean; expand: (full: boolean) => void }) {
-  const refs = [...new Set([...(a.coverUrl ? [a.coverUrl] : []), ...a.referenceUrls])]
-  const [live, showLive] = useState(a.hasLiveDemo)
-  const [page, setPage] = useState(0)
+type Values = Record<string, number>
+type View = 'live' | 'refs'
+
+function references(a: AssetRecord): ReferenceItemRecord[] {
+  if (a.referenceItems?.length) return a.referenceItems
+  const urls = a.referenceUrls?.length ? a.referenceUrls : a.coverUrl ? [a.coverUrl] : []
+  return [...new Set(urls)].map(url => ({ url, path: url }))
+}
+
+function ReferenceMedia({ item, title, thumb = false }: {
+  item: ReferenceItemRecord; title: string; thumb?: boolean
+}) {
+  const [tall, setTall] = useState((item.aspectRatio ?? 1) <= .5)
+  const media = <Media url={item.url} title={thumb ? '' : item.title || title} controls={!thumb}
+    onImageLoad={({naturalWidth, naturalHeight}) => {
+      if (naturalWidth && naturalHeight >= 2 * naturalWidth) setTall(true)
+    }}/>
+  if (thumb) return <span className={tall ? 'tall' : ''}>{media}</span>
+  return <div className={tall ? 'original tall' : 'original'}>{media}</div>
+}
+
+function Caption({ item }: { item: ReferenceItemRecord }) {
+  const { title, note, source, sourceUrl } = item
+  const url = sourceUrl && URL.canParse(sourceUrl) ? new URL(sourceUrl) : null
+  const href = url && ['http:', 'https:'].includes(url.protocol) ? url.href : undefined
+  const text = [title, note, !href && source].filter(Boolean).join(' · ')
+  if (!text && !href) return null
+  return <figcaption className="caption">
+    {text && <span title={text}>{text}</span>}
+    {href && <a href={href} target="_blank" rel="noopener noreferrer">{source || '查看来源'}</a>}
+  </figcaption>
+}
+
+function Filmstrip({ items, page, select }: {
+  items: ReferenceItemRecord[]; page: number; select: (index: number) => void
+}) {
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    strip.current?.children[page]?.scrollIntoView({block:'nearest', inline:'nearest'})
+  }, [page])
+  return <div className="filmstrip" ref={strip} role="group" aria-label="参考图列表">
+    {items.map((item, i) => <button key={item.url} aria-label={`第 ${i+1} 张参考图`}
+      aria-pressed={i === page} onClick={() => select(i)}
+      onKeyDown={e => {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        const next = (i + (e.key === 'ArrowLeft' ? -1 : 1) + items.length) % items.length
+        select(next)
+        strip.current?.querySelectorAll('button')[next]?.focus()
+      }}>
+      <ReferenceMedia item={item} title="" thumb/>
+      {item.tag?.trim() && <span className="thumb-tag">{Array.from(item.tag.trim()).slice(0,2).join('')}</span>}
+    </button>)}
+  </div>
+}
+
+function Stage({ a, full, expand, params }: {
+  a: AssetRecord; full: boolean; expand: (full: boolean) => void; params: Values
+}) {
+  const refs = references(a)
+  const [view, setView] = useState<View>(a.hasLiveDemo ? 'live' : 'refs')
+  const [index, setPage] = useState(0)
   const [bg, setBg] = useState(a.defaultPreviewBg)
   const [replay, restart] = useState(0)
   const stage = useRef<HTMLElement>(null)
+  const page = index < refs.length ? index : 0
+  const item = refs[page]
+  const tag = item?.tag?.trim()
+  const live = a.hasLiveDemo && (view === 'live' || !item)
+  const many = refs.length > 1
+  const arrows = many && <>
+    <Tool label="上一张" icon={ChevronLeft} onClick={() => setPage((page + refs.length - 1) % refs.length)}/>
+    <Tool label="下一张" icon={ChevronRight} onClick={() => setPage((page + 1) % refs.length)}/>
+  </>
   return <section className={'stage' + (full ? ' expanded' : '')} ref={stage}>
     <div className="tools chrome">
-      {a.hasLiveDemo && refs.length > 0 && <>
-        <Tool label="交互预览" icon={Play} aria-pressed={live} onClick={() => showLive(true)}/>
-        <Tool label="参考图" icon={Image} aria-pressed={!live} onClick={() => showLive(false)}/>
-      </>}
-      <div className="bases">{backgrounds.map(b =>
+      {a.hasLiveDemo && <Tool label="交互预览" icon={Play} aria-pressed={live} onClick={() => setView('live')}/>}
+      {item && <Tool label={many ? `参考图（${refs.length}）` : '参考图'} icon={Image}
+        aria-pressed={!live} onClick={() => setView('refs')}/>}
+      <div className="bases">{live && backgrounds.map(b =>
         <button key={b} title={bgNames[b]} aria-label={bgNames[b]} aria-pressed={bg === b}
           onClick={() => setBg(b)}><i className={b}/></button>)}</div>
       {live && <Tool label="重播" icon={RotateCcw} onClick={() => restart(replay+1)}/>}
@@ -74,24 +141,33 @@ function Stage({ a, full, expand }: { a: AssetRecord; full: boolean; expand: (fu
         expand(!full)
       }}/>
     </div>
-    <div className={'screen ' + bg}>
-      {live ? <LiveFrame asset={a} key={replay} bg={bg}/> :
-        refs.length ? <Media key={page} url={refs[page % refs.length]} title={a.title}/> : <div className="fallback"/>}
-      {!live && refs.length > 1 && <div className="pages chrome">
-        <Tool label="上一张" icon={ChevronLeft} onClick={() => setPage((page + refs.length - 1) % refs.length)}/>
-        <Tool label="下一张" icon={ChevronRight} onClick={() => setPage((page + 1) % refs.length)}/></div>}
+    <div className="screen">
+      {live ? <div className="pane">
+        <div className={'picture ' + bg}><LiveFrame asset={a} key={replay} bg={bg} params={params}/></div>
+      </div> : item ? <figure className="pane">
+        <div className="picture">
+          <ReferenceMedia key={item.url} item={item} title={a.title}/>
+          {tag && <span className="ref-tag">{tag}</span>}
+          {many && <div className="pages">{arrows}</div>}
+        </div>
+        <Caption item={item}/>
+        {many && <Filmstrip items={refs} page={page} select={setPage}/>}
+      </figure> : <div className="fallback"/>}
     </div>
   </section>
 }
 
-function Workspace({ a, error }: { a: AssetRecord; error?: string }) {
+function Workspace({ a, error, customParams, update }: {
+  a: AssetRecord; error?: string; customParams: Values; update: (values: Values) => void
+}) {
+  const changed = hasCustomParams(a.params, customParams)
   const [tab, select] = useState(0)
   const motion = a.category === 'motion'
   const raw = tab === 1 ? a.prompt : a.demoCode
   return <section className="work">
     <header>
       <h2 id="asset-title">{a.title}</h2>
-      <p className="meta">{[motion ? '动效' : '视觉风格',a.skillName && `Skill · ${a.skillName}`,a.createdAt,a.source].filter(Boolean).join(' · ')}</p>
+      <p className="meta">{[motion ? '动效' : '视觉风格',a.originType && (a.originType === 'original' ? '自研' : '商业反推'),a.skillName && `Skill · ${a.skillName}`,a.createdAt,a.source].filter(Boolean).join(' · ')}</p>
       <Tags items={a.tags}/>
       {error && <p role="alert">{error}</p>}
     </header>
@@ -99,15 +175,42 @@ function Workspace({ a, error }: { a: AssetRecord; error?: string }) {
       <div className="tabs">{[motion ? '拆解思路' : '风格规则','提示词','源码'].map((name,i) =>
         <button disabled={i === 2 && !a.demoCode} key={i} aria-pressed={tab === i} onClick={() => select(i)}>{name}</button>)}</div>
       {tab === 0 ? <>
-        {a.params?.map(({key,value},i) => <div className="param" key={i}>{key}<Copy label={value} value={value}/></div>)}
+        {a.gapNote && <aside className="gap-note"><strong>复现取舍说明</strong>{a.gapNote}</aside>}
+        {a.params?.some(p => p.control) && <div className="param-tools">
+          {changed && <button onClick={() => update(defaultParamValues(a.params))}>恢复默认</button>}
+        </div>}
+        {a.params?.map((param,i) => {
+          const {key, value, control} = param
+          if (control?.type !== 'range') return <div className="param" key={i}>{key}<Copy label={value} value={value}/></div>
+          const id = param.id ?? key
+          const current = customParams[id] ?? control.default
+          const {min, max, step} = control
+          const formatted = formatParamValue(param, current)
+          return <label className="param adjustable" key={i}>
+            <span className="fill" style={{width: (current-min)/(max-min)*100 + '%'}}/>
+            {key}<span className="reading-value">{formatted}</span>
+            <input type="range" min={min} max={max} step={step} value={current} aria-label={key}
+              aria-valuetext={formatted} onChange={e => update({...customParams, [id]: e.currentTarget.valueAsNumber})}/>
+          </label>
+        })}
         <Markdown text={a.notes || (motion ? '暂无拆解笔记' : '暂无风格规则')}/>
       </> : <div className="source"><Copy value={raw} iconOnly/><pre className={tab === 1 ? 'prompt' : ''}>{raw || '暂无内容'}</pre></div>}
     </div>
     <footer className="copies">
-      <Copy primary value={copyPack(a)} label={motion ? '复制 AI 复刻指令包' : '复制风格规则'}/>
+      <Copy primary value={copyPack(a, customParams)} label={motion ? '复制 AI 复刻指令包' + (changed ? ' · 已调参' : '') : '复制风格规则'}/>
       {!motion && <Copy value={styleContextPack(a)} label="复制完整规则（AI Agent）" iconOnly/>}
     </footer>
   </section>
+}
+
+function DetailContent({ a, full, expand, error }: {
+  a: AssetRecord; full: boolean; expand: (value: boolean) => void; error?: string
+}) {
+  const [customParams, update] = useState(() => defaultParamValues(a.params))
+  return <>
+    <Stage key={a.demoCode} a={a} full={full} expand={expand} params={customParams}/>
+    <Workspace a={a} error={error} customParams={customParams} update={update}/>
+  </>
 }
 
 export function detailKey(key: string, editing: boolean, input: boolean, full: boolean) {
@@ -171,8 +274,7 @@ export function Detail({ a, assets, actions, show, editing = false, error }: {
         {actions}
         <Tool label="关闭详情" icon={X} onClick={() => show()}/>
       </nav>
-      <Stage key={a.id + a.demoCode} a={a} full={full} expand={expand}/>
-      <Workspace key={a.id} a={a} error={error}/>
+      <DetailContent key={a.id} a={a} full={full} expand={expand} error={error}/>
     </div>
   </dialog>
 }

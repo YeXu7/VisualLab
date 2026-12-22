@@ -32,7 +32,47 @@
     "#4F8BFF",
     "#FFD8A8"
   ],
+  "originType": "deconstructed",
   "params": [
+    {
+      "key": "飘移速度",
+      "value": "1x",
+      "id": "speed",
+      "control": {
+        "type": "range",
+        "min": 0.2,
+        "max": 2.4,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
+    {
+      "key": "暖星占比",
+      "value": "7%，分布在弧外缘与远景",
+      "id": "warmRatio",
+      "control": {
+        "type": "range",
+        "min": 0,
+        "max": 25,
+        "step": 1,
+        "default": 7,
+        "unit": "%"
+      }
+    },
+    {
+      "key": "星芒强度",
+      "value": "四向指数衰减，约 12 秒呼吸",
+      "id": "starGlow",
+      "control": {
+        "type": "range",
+        "min": 0.2,
+        "max": 2,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
     {
       "key": "弧顶",
       "value": "水平居中，距顶 24%"
@@ -42,16 +82,8 @@
       "value": "桌面 4800，移动 2400，82% 沿弧"
     },
     {
-      "key": "暖星",
-      "value": "7%，分布在弧外缘与远景"
-    },
-    {
       "key": "合成",
       "value": "SRC_ALPHA, ONE"
-    },
-    {
-      "key": "光针",
-      "value": "四向指数衰减，约 12 秒呼吸"
     }
   ]
 }

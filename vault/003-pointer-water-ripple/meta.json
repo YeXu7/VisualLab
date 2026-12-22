@@ -32,14 +32,46 @@
     "#09615F",
     "#8EEEDF"
   ],
+  "originType": "original",
   "params": [
     {
       "key": "影响半径",
-      "value": "约为画面高度的八分之一"
+      "value": "约为画面高度的八分之一",
+      "id": "radius",
+      "control": {
+        "type": "range",
+        "min": 0.6,
+        "max": 1.8,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
     },
     {
-      "key": "拖尾平复时长",
-      "value": "约 2.2 秒"
+      "key": "平复时长",
+      "value": "约 2.2 秒",
+      "id": "decay",
+      "control": {
+        "type": "range",
+        "min": 0.8,
+        "max": 4,
+        "step": 0.1,
+        "default": 2.2,
+        "unit": "s"
+      }
+    },
+    {
+      "key": "折射强度",
+      "value": "1x",
+      "id": "strength",
+      "control": {
+        "type": "range",
+        "min": 0.4,
+        "max": 1.8,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
     },
     {
       "key": "自动缓游",

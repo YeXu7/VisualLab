@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run --no-file-parallelism",
     "typecheck": "tsc --noEmit",
-    "build:manifest": "tsx scripts/build-manifest.ts"
+    "build:manifest": "node --import tsx scripts/build-manifest.ts"
   },
   "dependencies": {
     "lucide-react": "^1.91.0",

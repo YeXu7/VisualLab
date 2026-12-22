@@ -104,7 +104,7 @@ reset()
 
 const base = {
   source: '演示样本', createdAt: '2026-12-13', category: 'motion',
-  techStack: ['Canvas 2D'], hasLiveDemo: true, defaultPreviewBg: 'dark', referenceUrls: [],
+  techStack: ['Canvas 2D'], hasLiveDemo: true, defaultPreviewBg: 'dark', referenceUrls: [], referenceItems: [],
   modelHint: 'Canvas 2D · JavaScript',
 } satisfies Partial<AssetRecord>
 
@@ -122,7 +122,7 @@ export const samples: AssetRecord[] = [
   { ...base, id: 'sample-forma', index: '003', title: '琥珀褶面',
     category: 'style', tags: ['几何', '金属'], hasLiveDemo: false, demoCode: '',
     techStack: ['矢量绘图'], modelHint: '矢量设计工具',
-    coverUrl: folds, aspectRatio: 800/1050, referenceUrls: [eclipse],
+    coverUrl: folds, aspectRatio: 800/1050, referenceUrls: [eclipse], referenceItems: [{ path: 'media/eclipse.svg', url: eclipse }],
     palette: ['#06070E','#AD4A33','#FFE3AB'], params: [{ key: '旋转步长', value: '1.5°' }],
     notes: '## 折面反光\n沿斜轴排布 120 个椭圆，每次旋转 1.5 度。让高光在曲率变化最大的位置汇聚，暗部保留清晰的线间距。',
     prompt: '以黑褐色为底，沿对角线展开一组扭转的铜箔曲面。用细密的金色轮廓和深棕阴影交替表现折痕，仅在外沿加入柔光。将 120 个椭圆沿轴线等距错开，每次旋转 1.5 度，让亮金色集中在转折最急的两处，保留铜箔之间的暗缝。' },

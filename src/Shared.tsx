@@ -2,7 +2,7 @@ import { Check, Copy as Duplicate, CircleAlert } from 'lucide-react'
 import { Icon } from './Icons'
 import { useEffect, useRef, useState } from 'react'
 import type { AssetRecord } from './types/assets'
-import { readTelemetry, setBackground, type Background, type Telemetry } from './lib/sandboxBridge'
+import { readTelemetry, setBackground, setParams, type Background, type Telemetry } from './lib/sandboxBridge'
 
 export function Copy({ value, label = '复制', primary = false, iconOnly = false }: {
   value: string; label?: string; primary?: boolean; iconOnly?: boolean
@@ -25,19 +25,23 @@ export function Copy({ value, label = '复制', primary = false, iconOnly = fals
     {!iconOnly && (feedback || label)}</button>
 }
 
-export function Media({ url, title, controls = true, ratio }: { url: string; title: string; controls?: boolean; ratio?: number }) {
+export function Media({ url, title, controls = true, ratio, onImageLoad }: {
+  url: string; title: string; controls?: boolean; ratio?: number; onImageLoad?: (image: HTMLImageElement) => void
+}) {
   return /\.(mp4|webm|mov|m4v|ogv)($|[?#])/i.test(url)
     ? <video src={url} aria-label={title} controls={controls} playsInline preload="metadata" />
-    : <img style={controls ? undefined : {aspectRatio:'auto '+(ratio ?? 1.12)}} src={url} loading="lazy" alt={title} />
+    : <img onLoad={e => onImageLoad?.(e.currentTarget)}
+        style={controls ? undefined : {aspectRatio:'auto '+(ratio ?? 1.12)}} src={url} loading="lazy" alt={title} />
 }
 
-export function LiveFrame({ asset, bg, report }: {
-  asset: AssetRecord; bg: Background; report?: (value: Telemetry) => void
+export function LiveFrame({ asset, bg, params, report }: {
+  asset: AssetRecord; bg: Background; params?: Record<string, number>; report?: (value: Telemetry) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   // Snapshot the initial query only. Subsequent background changes use the bridge.
   const [initial] = useState(bg)
   useEffect(() => { setBackground(frame.current, bg) }, [bg])
+  useEffect(() => { if (params) setParams(frame.current, params) }, [params])
   useEffect(() => {
     if (!report) return
     function receive(e: MessageEvent) {
@@ -50,7 +54,10 @@ export function LiveFrame({ asset, bg, report }: {
   return <iframe title={asset.title} ref={frame} sandbox="allow-scripts"
     src={asset.demoUrl ? asset.demoUrl + '?bg=' + initial : undefined}
     srcDoc={asset.demoUrl ? undefined : asset.demoCode}
-    onLoad={() => setBackground(frame.current, bg)} />
+    onLoad={() => {
+      setBackground(frame.current, bg)
+      if (params) setParams(frame.current, params)
+    }} />
 }
 
 export function Tags({ items = [] }: { items?: string[] }) {

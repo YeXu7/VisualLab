@@ -31,7 +31,47 @@
     "#5CB3AB",
     "#E0F7F2"
   ],
+  "originType": "original",
   "params": [
+    {
+      "key": "流动速度",
+      "value": "1x",
+      "id": "speed",
+      "control": {
+        "type": "range",
+        "min": 0.2,
+        "max": 2.2,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
+    {
+      "key": "柔焦雾感",
+      "value": "1x",
+      "id": "softness",
+      "control": {
+        "type": "range",
+        "min": 0.5,
+        "max": 1.8,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
+    {
+      "key": "光带亮度",
+      "value": "1x",
+      "id": "intensity",
+      "control": {
+        "type": "range",
+        "min": 0.4,
+        "max": 1.6,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
     {
       "key": "主光色调",
       "value": "冷青白单色柔焦"

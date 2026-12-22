@@ -34,7 +34,8 @@ function writeAtomic(dir: string, name: string, value: string): void {
 }
 
 function validateMedia(dir: string, meta: AssetMeta): void {
-  for (const path of [meta.cover, ...meta.references ?? []]) {
+  const references = (meta.references ?? []).map(entry => typeof entry === 'string' ? entry : entry.path)
+  for (const path of [meta.cover, ...references]) {
     if (path !== undefined && !fileExists(scopedPath(dir, ...path.split('/')))) {
       throw new VaultError(400, `媒体文件不存在：${path}`)
     }
@@ -49,11 +50,16 @@ function toRecord(
   validateMedia(dir, meta)
   const url = (path: string) => `./vault/${meta.id}/${path.split('/').map(encodeURIComponent).join('/')}`
   const hasLiveDemo = texts.demoCode.trim().length > 0
+  const references = (meta.references ?? []).map(entry => {
+    const item = typeof entry === 'string' ? { path: entry } : entry
+    return { ...item, url: url(item.path) }
+  })
   return {
     ...meta, ...texts, hasLiveDemo,
     demoUrl: hasLiveDemo ? url('demo.html') : undefined,
     coverUrl: meta.cover ? url(meta.cover) : undefined,
-    referenceUrls: (meta.references ?? []).map(url),
+    referenceItems: references.length || !meta.cover ? references : [{ path: meta.cover, url: url(meta.cover) }],
+    referenceUrls: references.map(item => item.url),
   }
 }
 
@@ -132,7 +138,7 @@ export function createVault(vaultRoot: string) {
     const dir = directory(id)
     const merge = { ...current, ...patch.meta }
     const meta = parseInput(assetMetaSchema, {
-      ...merge, skillName: merge.skillName || undefined, cover: merge.cover ?? undefined, references: merge.references ?? undefined,
+      ...merge, originType: merge.originType ?? undefined, skillName: merge.skillName || undefined, cover: merge.cover ?? undefined, references: merge.references ?? undefined,
     })
     const record = toRecord(dir, meta, {
       notes: patch.notes ?? current.notes,

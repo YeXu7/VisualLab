@@ -41,13 +41,33 @@ vault/<id>/
   "defaultPreviewBg": "dark",
   "aspectRatio": 1.25,
   "cover": "media/cover.webp",
-  "references": ["media/cover.webp"],
+  "originType": "deconstructed",
+  "gapNote": "可选：1–2 句原参考与活体实现的保真度取舍说明",
+  "references": [
+    {
+      "path": "media/cover.png",
+      "title": "AI 标本视觉图",
+      "tag": "AI 实现"
+    },
+    {
+      "path": "media/ref-01.webp",
+      "title": "商业参考图短标题（选填）",
+      "note": "一句话灵感批注（选填）",
+      "source": "工作室 / 站点名（选填）",
+      "sourceUrl": "https://example.com"
+    }
+  ],
   "source": "来源项目 / 参考链接 / 原创拆解",
-  "createdAt": "2026-12-14",
+  "createdAt": "2026-12-22",
   "modelHint": "原生前端 / Midjourney v6 / CSS System",
   "skillName": "visual-style-ascii",
   "params": [
-    { "key": "核心参数名", "value": "具体数值或公式说明" }
+    {
+      "key": "流动速度",
+      "value": "1.0x",
+      "id": "speed",
+      "control": { "type": "range", "min": 0.2, "max": 2.2, "step": 0.05, "default": 1.0, "unit": "x" }
+    }
   ],
   "palette": ["#050608", "#8EB8FF"]
 }
@@ -59,6 +79,10 @@ vault/<id>/
 - `defaultPreviewBg`：按素材气质选择 `"dark"`、`"paper"` 或 `"grid"`。
 - `aspectRatio`：正数宽高比（宽 / 高），与封面图实际比例一致可让瀑布流排布最自然。
 - `createdAt`：严格 `YYYY-MM-DD` 格式。
+- `cover`：首页封面路径，可自由指定为精选商业参考图或实现图/轻量循环视频（`< 2MB`）。
+- `references`：既支持旧版纯路径字符串数组，也支持 v2.0 结构化对象数组（`path` 必填，`title`/`tag`/`note`/`source`/`sourceUrl`/`aspectRatio` 选填；`sourceUrl` 仅限 `http:`/`https:`）；若包含 AI 视觉实现图，默认放首张并标 `tag: "AI 实现"`；单母版挂载 `>= 2` 张参考图时详情页自动启用苹果相册式正方缩略图条。
+- `originType`（选填）：`"original"`（自研提取）或 `"deconstructed"`（商业参考反推）；`gapNote`（选填）用于简述原参考与活体实现的取舍边界。
+- `params[].control`（选填，**仅限动效 / Shader 核心手感参数，每条严控 2–4 个**）：配置 `{ type: "range", min, max, step, default, unit? }` 及 `id` 后，详情页自动渲染原地玻璃微滑块，并将调定值实时注入复刻指令包；风格类参数保持静态只读。
 - `skillName`（选填）：若该风格或动效已封装为本地 AI Skill（如 `visual-style-brutalism`、`visual-style-ascii`），填入对应 skill 名称，详情页会在元信息中轻标 `Skill · <name>`。
 
 ---
@@ -104,8 +128,9 @@ vault/<id>/
 ## 4. `demo.html` 活体沙盒硬规范（有交互预览时必守）
 
 1. **零外部依赖、单文件自包含**：所有 CSS 与 JS 内联在单个 `demo.html` 中，不依赖外部 CDN 或打包器，确保离线与 GitHub Pages 均 100% 可运行。
-2. **接入 `sandboxBridge` 无重载切底色协议**：
-   - 读取初始 `?bg=dark|paper|grid` 参数，并监听 `window.addEventListener('message', ...)` 响应 `{ type: 'visual-lab:set-bg', bg }` 实时切换画布主题色，不中断动画。
+2. **接入 `sandboxBridge` 无重载切底色与实时调参协议**：
+   - 读取初始 `?bg=dark|paper|grid` 参数，并监听 `window.addEventListener('message', ...)` 响应 `{ type: 'visual-lab:set-bg', bg }` 实时切换画布主题色，不中断动画；
+   - 动效 / Shader 若在 `meta.json` 暴露了 `params[].control`，同步监听 `{ type: 'visual-lab:set-params', params: Record<string, number> }`，对每个接收值做有限数值检查与安全范围 clamp，实时更新渲染参数，绝不重载画布或重置交互状态。
 3. **性能与无障碍底线**：
    - 尊重 `prefers-reduced-motion: reduce`（静态呈现首帧或关闭连续位移）；
    - 监听 `document.visibilitychange`，页面隐藏时暂停 `requestAnimationFrame`；

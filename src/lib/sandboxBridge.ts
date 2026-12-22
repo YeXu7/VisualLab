@@ -1,4 +1,4 @@
-import type { AssetMeta } from '../types/assets'
+import type { AssetMeta, AssetParam } from '../types/assets'
 
 export type Background = AssetMeta['defaultPreviewBg']
 export const backgrounds = ['dark', 'paper', 'grid'] as const
@@ -7,6 +7,32 @@ export type Telemetry = { type: 'visual-lab:telemetry'; fps?: number; status?: s
 export function setBackground(frame: HTMLIFrameElement | null, bg: Background) {
   // allow-scripts without allow-same-origin gives each document an opaque origin.
   frame?.contentWindow?.postMessage({ type: 'visual-lab:set-bg', bg }, '*')
+}
+
+export function setParams(frame: HTMLIFrameElement | null, params: Record<string, number>) {
+  const entries = Object.entries(params).filter(([, value]) => Number.isFinite(value))
+  if (entries.length) {
+    frame?.contentWindow?.postMessage({ type: 'visual-lab:set-params', params: Object.fromEntries(entries) }, '*')
+  }
+}
+
+export function defaultParamValues(params?: AssetParam[]): Record<string, number> {
+  return Object.fromEntries((params ?? []).flatMap(param => param.control
+    ? [[param.id ?? param.key, param.control.default]] : []))
+}
+
+export function hasCustomParams(params: AssetParam[] | undefined, current: Record<string, number>): boolean {
+  return (params ?? []).some(param => {
+    const value = current[param.id ?? param.key]
+    return param.control && Number.isFinite(value) && value !== param.control.default
+  })
+}
+
+export function formatParamValue(param: AssetParam, value?: number): string {
+  if (!param.control || value === undefined || !Number.isFinite(value) || value === param.control.default) {
+    return param.value
+  }
+  return `${value}${param.control.unit ?? ''}`
 }
 
 export function readTelemetry(event: MessageEvent, source: Window | null): Telemetry | undefined {

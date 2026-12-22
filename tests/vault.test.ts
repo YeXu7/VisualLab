@@ -113,3 +113,66 @@ test('skillName survives create, partial updates and scan, and can be cleared', 
   vault.update(meta.id,{meta:{skillName:''}})
   expect(vault.scan()[0].skillName).toBeUndefined()
 })
+
+test('normalizes mixed references in order and preserves metadata through updates, uploads and manifest builds', () => {
+  vault.create({ meta })
+  const dir = join(root, 'vault', meta.id)
+  const cover = vault.upload(meta.id, 'cover.png', Buffer.from('cover'), 'cover').path
+  const legacy = vault.upload(meta.id, 'legacy.webp', Buffer.from('legacy')).path
+  const reference = {
+    path: 'media/参考 图.png', title: '商业参考', note: '保留光影层次', source: 'Studio',
+    sourceUrl: 'https://example.com/work', aspectRatio: 1.5,
+  }
+  writeFileSync(join(dir, reference.path), 'reference')
+  const params = [{ key: '速度', value: '1x', id: 'speed', control: {
+    type: 'range' as const, min: 0, max: 2, step: 0.1, default: 1, unit: 'x',
+  } }]
+  const references = [reference, legacy]
+  const asset = vault.update(meta.id, { meta: {
+    references, originType: 'deconstructed', gapNote: '近似光场', params,
+  } })
+  const referenceItems = [
+    { ...reference, url: './vault/silk-light/media/%E5%8F%82%E8%80%83%20%E5%9B%BE.png' },
+    { path: legacy, url: './vault/silk-light/media/legacy.webp' },
+  ]
+  expect(asset.referenceItems).toEqual(referenceItems)
+  expect(asset.referenceUrls).toEqual(referenceItems.map(item => item.url))
+  expect(asset.cover).toBe(cover)
+  expect(vault.update(meta.id, { notes: '更新笔记' })).toMatchObject({ references, referenceItems, params })
+  const appended = vault.upload(meta.id, 'next.webp', Buffer.from('next'), 'reference')
+  expect(appended.asset.references).toEqual([...references, appended.path])
+  expect(vault.upload(meta.id, 'new-cover.webp', Buffer.from('new cover'), 'cover').asset.references)
+    .toEqual([...references, appended.path])
+  const scanned = vault.scan()[0]
+  expect(scanned).toMatchObject({ originType: 'deconstructed', gapNote: '近似光场', params })
+  expect(scanned.referenceItems).toEqual([...referenceItems, {
+    path: appended.path, url: './vault/silk-light/media/next.webp',
+  }])
+  const output = join(root, 'dist')
+  const manifest = buildManifest(join(root, 'vault'), output)
+  expect(manifest.assets[0]).toEqual(scanned)
+  expect(JSON.parse(readFileSync(join(output, 'assets-manifest.json'), 'utf8')).assets[0].referenceItems)
+    .toEqual(scanned.referenceItems)
+  expect(readFileSync(join(output, 'vault', meta.id, reference.path), 'utf8')).toBe('reference')
+  expect(() => vault.update(meta.id, { meta: { references: [{ path: 'media/missing.png' }] } })).toThrow(/媒体文件不存在/)
+  expect(vault.scan()[0].references).toEqual([...references, appended.path])
+})
+
+test('falls back to the cover in referenceItems only when explicit references are empty', () => {
+  expect(vault.create({ meta }).referenceItems).toEqual([])
+  const { asset, path } = vault.upload(meta.id, 'cover.png', Buffer.from('cover'), 'cover')
+  const fallback = [{ path, url: './vault/silk-light/media/cover.png' }]
+  expect(asset.referenceItems).toEqual(fallback)
+  expect(asset.referenceUrls).toEqual([])
+  for (const references of [[], null]) {
+    expect(vault.update(meta.id, { meta: { references } }).referenceItems).toEqual(fallback)
+  }
+  expect(vault.update(meta.id, { meta: { cover: null } }).referenceItems).toEqual([])
+})
+
+test('editor can clear an existing origin without losing other metadata', () => {
+  vault.create({meta:{...meta,originType:'original',gapNote:'保留说明'}})
+  vault.update(meta.id,{meta:{originType:null}})
+  expect(vault.scan()[0].originType).toBeUndefined()
+  expect(vault.scan()[0].gapNote).toBe('保留说明')
+})

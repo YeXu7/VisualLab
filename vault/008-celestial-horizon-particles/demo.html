@@ -13,6 +13,25 @@ canvas{display:block;touch-action:none}
 <body><canvas aria-label="深空星尘沿行星弧缓慢流转"></canvas>
 <script>
 'use strict'
+const controls={
+  speed: {min:0.2, max:2.4, default:1},
+  warmRatio: {min:0, max:25, default:7},
+  starGlow: {min:0.2, max:2, default:1}
+}
+const params=Object.fromEntries(Object.entries(controls).map(([id,c])=>[id,c.default]))
+window.addEventListener('message',({source,data})=>{
+  if(source!==parent || data?.type!=='visual-lab:set-params' || !data.params)return
+  let changed=false
+  for(const [id,{min,max}] of Object.entries(controls)){
+    const value=data.params[id]
+    if(!Number.isFinite(value))continue
+    const nextValue=Math.max(min,Math.min(max,value))
+    if(params[id]!==nextValue){params[id]=nextValue;changed=true}
+  }
+  if(!changed)return
+  if(appliedRatio!==params.warmRatio)updateColors()
+  if(reduce.matches && !document.hidden)renderer.draw()
+})
 // Packed attributes: orbit coordinate, radial offset, phase, depth, RGB, diameter.
 function stars(count){
   let seed=817
@@ -36,7 +55,7 @@ function stars(count){
 
 let canvas=document.querySelector('canvas')
 let w,h,scale,radius,points,mobile
-let time=0,x=0,y=0,tx=0,ty=0,active=false
+let time=0,drift=0,x=0,y=0,tx=0,ty=0,active=false
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 function gpu(gl){
   function program(vertex,fragment){
@@ -66,7 +85,7 @@ function gpu(gl){
     void main(){gl_Position=vec4(corner,0.,1.);}`,`
     uniform vec4 view;
     uniform vec2 eye;
-    uniform float clock;
+    uniform float clock, glow;
     void main(){
       vec2 p=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y)/view.xy-vec2(.5,.24)-eye*.006;
       float r=view.z;
@@ -80,13 +99,14 @@ function gpu(gl){
       float thin=max(.00062,.52/min(view.x,view.y));
       float ray=exp(-q.x*18.-q.y/thin)+exp(-q.y*24.-q.x/thin);
       c+=b*(vec3(.11,.37,.79)*exp(-l*29.)+vec3(.45,.88,1.)*exp(-l*112.)
-        +vec3(1.4)*exp(-l*310.)+vec3(1.2,1.6,2.)*ray);
+        +vec3(1.4)*exp(-l*310.)+vec3(1.2,1.6,2.)*ray*glow);
       gl_FragColor=vec4(c,1.);
     }`)
+  const glow=gl.getUniformLocation(sky.p,'glow')
   const dust=program(`
     uniform vec4 view;
     uniform vec2 eye;
-    uniform float clock, boost;
+    uniform float clock, drift, boost;
     attribute vec4 orbit, tint;
     varying lowp vec4 star;
     void main(){
@@ -94,7 +114,7 @@ function gpu(gl){
       vec2 p;
       if(orbit.w>0.){
         float r=view.z;
-        float a=(fract(orbit.x+clock*(.001+.0012*z))-.5)*2.*asin(.59/r);
+        float a=(fract(orbit.x+drift*(.001+.0012*z))-.5)*2.*asin(.59/r);
         float dist=r*view.x+orbit.y*view.y;
         p=vec2(.5*view.x+sin(a)*dist,.24*view.y+r*view.x-cos(a)*dist);
         p+=eye*view.xy*(.006+min(.009,abs(orbit.y)*.13)*z);
@@ -113,6 +133,7 @@ function gpu(gl){
       float d=dot(p,p);
       gl_FragColor=vec4(star.rgb,star.a*(exp(-d*27.)+.14*exp(-d*11.)));
     }`)
+  const driftLocation=gl.getUniformLocation(dust.p,'drift')
   const quad=gl.createBuffer(),buf=gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER,quad)
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
@@ -131,10 +152,12 @@ function gpu(gl){
     draw(){
       gl.disable(gl.BLEND)
       sky.use()
+      gl.uniform1f(glow,params.starGlow)
       gl.bindBuffer(gl.ARRAY_BUFFER,quad)
       attr(corner,2,0,0)
       gl.drawArrays(gl.TRIANGLES,0,3)
       dust.use()
+      gl.uniform1f(driftLocation,drift)
       gl.uniform1f(boost,mobile?1.26:1)
       gl.bindBuffer(gl.ARRAY_BUFFER,buf)
       attr(orbit,4,32,0)
@@ -162,7 +185,7 @@ function fallback(){
       const z=Math.abs(points[i+3])
       let px=(points[i]+x*(.004+.018*z))*w,py=(points[i+1]+y*(.004+.018*z))*h
       if(points[i+3]>0){
-        const a=((points[i]+time*(.001+.0012*z))%1-.5)*2*Math.asin(.59/radius)
+        const a=((points[i]+drift*(.001+.0012*z))%1-.5)*2*Math.asin(.59/radius)
         const dist=r+points[i+1]*h
         px=cx+Math.sin(a)*dist
         py=cy+r-Math.cos(a)*dist
@@ -187,10 +210,22 @@ function fallback(){
       beam.addColorStop(.5,'white')
       beam.addColorStop(1,'#8eb8ff00')
       ctx.fillStyle=beam
-      ctx.fillRect(-.17*s,-scale*.45,.34*s,.9*scale)
+      ctx.fillRect(-.17*s,-scale*.45*params.starGlow,.34*s,.9*scale*params.starGlow)
       ctx.restore()
     }
   }}
+}
+// Keep the seeded orbits and sizes fixed when recoloring stars.
+let basePoints,appliedRatio
+function updateColors(){
+  appliedRatio=params.warmRatio
+  points.set(basePoints)
+  for(let i=0;i<points.length/8;i++){
+    const rank=(i+2)%100
+    if((rank<7)===(rank<appliedRatio))continue
+    points.set(rank<appliedRatio ? [255,216,168] : [138,196,255],i*8+4)
+  }
+  renderer.resize()
 }
 let renderer
 try{
@@ -210,9 +245,10 @@ function tick(now){
   if(last && now<nextDraw-.5){frame=requestAnimationFrame(tick);return}
   nextDraw=Math.max(nextDraw+1000/60,now+1)
   last=now
-  if(reduce.matches){time=x=y=0}
+  if(reduce.matches){time=drift=x=y=0}
   else{
     time+=dt
+    drift+=dt*params.speed
     const k=1-Math.exp(-dt*2)
     x+=((active?tx:.34*Math.sin(time*.18))-x)*k
     y+=((active?ty:.29*Math.sin(time*.23))-y)*k
@@ -232,8 +268,9 @@ function resize(){
   w=canvas.width=Math.max(1,Math.round(innerWidth*scale))
   h=canvas.height=Math.max(1,Math.round(innerHeight*scale))
   radius=Math.max(1.18,.72*w/h,.82*h/w)
-  points=stars(mobile?2400:4800)
-  renderer.resize()
+  basePoints=stars(mobile?2400:4800)
+  points=new Float32Array(basePoints.length)
+  updateColors()
   resume()
 }
 function point(e){

@@ -20,7 +20,54 @@
   "hasLiveDemo": true,
   "cover": "media/cover.png",
   "references": [
-    "media/cover.png"
+    {
+      "path": "media/cover.png",
+      "title": "PROOF. 审稿档案标本",
+      "tag": "AI 实现",
+      "note": "基于粗野主义审稿风格规则生成的 AI 视觉实现图"
+    },
+    {
+      "path": "media/ref-01-brutalist-graphics.jpg",
+      "title": "几何撞色粗野海报",
+      "source": "DESIGNORETA",
+      "note": "黄蓝黑高反差撞色与厚重压扁大字，强几何切分版面"
+    },
+    {
+      "path": "media/ref-02-brut-studio-web.jpg",
+      "title": "硬边框网格官网",
+      "source": "BRUT. Studio",
+      "note": "粗野硬线分栏、红黄大色块焦点与 01/02/03 编号目录"
+    },
+    {
+      "path": "media/ref-03-color-combinations.jpg",
+      "title": "克莱因蓝编辑部海报",
+      "source": "Studio North",
+      "note": "暖纸底衬高饱和单色块、点阵与标尺定位线"
+    },
+    {
+      "path": "media/ref-04-perspective-poster.jpg",
+      "title": "三色视角切面海报",
+      "source": "@bunnycreatees",
+      "note": "粗体大标配高对比三原色切面，强空间叙事张力"
+    },
+    {
+      "path": "media/ref-05-saransk-editorial.jpg",
+      "title": "黄块叠黑白摄影排版",
+      "source": "Tsarapka",
+      "note": "粗糙纸纹底、单块高饱和明黄与黑白建筑非对称叠压"
+    },
+    {
+      "path": "media/ref-06-axial-grid.jpg",
+      "title": "斜向轴线网格海报",
+      "source": "Axial Grid",
+      "note": "粗纸肌理配细轴线斜切排版与红圆视觉锚点"
+    },
+    {
+      "path": "media/ref-07-margins-grid.jpg",
+      "title": "细红结构线网格排版",
+      "source": "@bchodesigns",
+      "note": "外露细红栏线、大号红色编号 04 与黑白手部摄影对比"
+    }
   ],
   "source": "visual-style-brutalism / SKILL.md + references/style-dna.md",
   "createdAt": "2026-12-14",

@@ -32,18 +32,46 @@
     "#226962",
     "#ADF2E1"
   ],
+  "originType": "original",
   "params": [
     {
-      "key": "相机视角",
-      "value": "58° 广角透视"
+      "key": "广角透视",
+      "value": "58° 广角透视",
+      "id": "fov",
+      "control": {
+        "type": "range",
+        "min": 40,
+        "max": 75,
+        "step": 1,
+        "default": 58,
+        "unit": "°"
+      }
     },
     {
-      "key": "指针跟随",
-      "value": "约 0.24 秒柔和阻尼"
+      "key": "指针阻尼",
+      "value": "约 0.24 秒柔和阻尼",
+      "id": "damping",
+      "control": {
+        "type": "range",
+        "min": 0.1,
+        "max": 0.6,
+        "step": 0.01,
+        "default": 0.24,
+        "unit": "s"
+      }
     },
     {
       "key": "水面浮力",
-      "value": "上下约 2–5 像素，轻摆约 1°–2°"
+      "value": "上下约 2–5 像素，轻摆约 1°–2°",
+      "id": "floatAmp",
+      "control": {
+        "type": "range",
+        "min": 0,
+        "max": 2,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
     },
     {
       "key": "纵深顺序",

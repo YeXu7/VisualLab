@@ -30,18 +30,50 @@
     "#E5E5DA",
     "#D5F591"
   ],
+  "originType": "original",
   "params": [
+    {
+      "key": "边缘倾角",
+      "value": "上下反向，最大约 44°",
+      "id": "tilt",
+      "control": {
+        "type": "range",
+        "min": 16,
+        "max": 60,
+        "step": 1,
+        "default": 44,
+        "unit": "°"
+      }
+    },
+    {
+      "key": "透视纵深",
+      "value": "1x",
+      "id": "depth",
+      "control": {
+        "type": "range",
+        "min": 0.6,
+        "max": 1.6,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
+    {
+      "key": "滚动阻尼",
+      "value": "约 0.36 秒收稳",
+      "id": "damping",
+      "control": {
+        "type": "range",
+        "min": 0.15,
+        "max": 0.7,
+        "step": 0.01,
+        "default": 0.36,
+        "unit": "s"
+      }
+    },
     {
       "key": "阅读焦点",
       "value": "中央正视，两端渐虚"
-    },
-    {
-      "key": "边缘倾角",
-      "value": "上下反向，最大约 44°"
-    },
-    {
-      "key": "滚动余势",
-      "value": "约 0.36 秒收稳"
     },
     {
       "key": "局部虚焦",

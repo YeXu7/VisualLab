@@ -15,6 +15,25 @@ canvas{filter:brightness(1.22) drop-shadow(0 0 9px #84faff99)}
 <body><canvas></canvas>
 <script>
 'use strict'
+const controls={
+  speed: {min:0.2, max:2.2, default:1},
+  angle: {min:0, max:60, default:26},
+  sharpness: {min:0.5, max:1.8, default:1}
+}
+const params=Object.fromEntries(Object.entries(controls).map(([id,c])=>[id,c.default]))
+window.addEventListener('message',({source,data})=>{
+  if(source!==parent || data?.type!=='visual-lab:set-params' || !data.params)return
+  let changed=false
+  for(const [id,{min,max}] of Object.entries(controls)){
+    const value=data.params[id]
+    if(!Number.isFinite(value))continue
+    const nextValue=Math.max(min,Math.min(max,value))
+    if(params[id]!==nextValue){params[id]=nextValue;changed=true}
+  }
+  if(!changed)return
+  next=0
+  if(motion.matches && !document.hidden)draw(clock,0)
+})
 const canvas=document.querySelector('canvas')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const valid=value=>['dark','paper','grid'].includes(value)
@@ -25,7 +44,8 @@ function tick(now){
   if(document.hidden || motion.matches) return
   const dt=last===null?0:Math.min(80,now-last)
   last=now
-  clock+=dt
+  elapsed+=dt
+  clock+=dt*params.speed
   draw(clock,dt)
   raf=requestAnimationFrame(tick)
 }
@@ -48,9 +68,6 @@ let waterCausticsWidth = 160
 let waterCausticsHeight = 126
 
 const frameInterval = 1000 / 28
-const flowAngle = 26 * Math.PI / 180
-const flowCos = Math.cos(flowAngle)
-const flowSin = Math.sin(flowAngle)
 const acrossFlowCells = 2.9
 const alongFlowCells = acrossFlowCells / 1.35
 // Covers both warped sampling domains, including their neighboring cells.
@@ -109,6 +126,9 @@ function ridgeLight(x, y, falloff) {
 }
 
 function paintWaterCaustics(pixels, seconds) {
+  const flowAngle = params.angle * Math.PI / 180
+  const flowCos = Math.cos(flowAngle), flowSin = Math.sin(flowAngle)
+  const primaryFalloff = 3.8 * params.sharpness, secondaryFalloff = 5.4 * params.sharpness
   for (let i = 0; i < seedCount; i++) {
     const { x, y, phase, speed } = seeds[i]
     const angle = phase + speed * seconds
@@ -137,8 +157,8 @@ function paintWaterCaustics(pixels, seconds) {
       px -= .67 * ripple
       py -= .75 * ripple
 
-      const primary = ridgeLight(px, py, 3.8)
-      const secondary = .32 * ridgeLight(px + .53, py - .47, 5.4)
+      const primary = ridgeLight(px, py, primaryFalloff)
+      const secondary = .32 * ridgeLight(px + .53, py - .47, secondaryFalloff)
       const light = (primary + (1 - primary) * secondary) * patchMask(u, v, seconds)
       pixels[index] = 183 + 62 * light
       pixels[index + 1] = 238 + 17 * light
@@ -150,10 +170,10 @@ function paintWaterCaustics(pixels, seconds) {
 
 
 const ctx=canvas.getContext('2d')
-let pixels,next=0
+let pixels,next=0,elapsed=0
 function draw(ms,dt){
-  if(dt && ms<next) return
-  next=ms+frameInterval-(ms%frameInterval)
+  if(dt && elapsed<next) return
+  next=elapsed+frameInterval-(elapsed%frameInterval)
   const scale=Math.min(1,340/Math.max(innerWidth,innerHeight))
   const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale))
   if(!pixels || w!==canvas.width || h!==canvas.height){

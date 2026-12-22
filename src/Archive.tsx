@@ -57,7 +57,8 @@ function Hero({ query, search }: { query: string; search: (q: string) => void })
 }
 
 function Card({ a, active, toggle, details }: { a: AssetRecord; active: boolean; toggle: () => void; details: () => void }) {
-  return <article className="slot">
+  const count = a.referenceItems?.length ?? 0
+  return <article className={count >= 2 ? 'slot stacked' : 'slot'}>
     <div className="card panel">
       <div className="card-main">
         <div className={'art ' + (active ? a.defaultPreviewBg : '')}
@@ -78,6 +79,7 @@ function Card({ a, active, toggle, details }: { a: AssetRecord; active: boolean;
             <Copy value={copyPack(a)} iconOnly/>
             {a.hasLiveDemo === true && <Tool icon={Play} label="试玩" onClick={toggle}/>}
             <Tool icon={Maximize2} label="详情" onClick={details}/>
+            {count >= 2 && <span className="ref-count">{count} 参考</span>}
           </div>
         </div>
       </div>

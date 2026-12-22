@@ -1,5 +1,37 @@
 export type AssetCategory = 'motion' | 'style'
 
+export interface ReferenceItemInput {
+  path: string
+  title?: string
+  tag?: string
+  note?: string
+  source?: string
+  sourceUrl?: string
+  aspectRatio?: number
+}
+
+export type ReferenceEntry = string | ReferenceItemInput
+
+export interface ReferenceItemRecord extends ReferenceItemInput {
+  url: string
+}
+
+export interface ParamControlRange {
+  type: 'range'
+  min: number
+  max: number
+  step: number
+  default: number
+  unit?: string
+}
+
+export interface AssetParam {
+  key: string
+  value: string
+  id?: string
+  control?: ParamControlRange
+}
+
 export interface AssetMeta {
   id: string
   index: string
@@ -14,12 +46,14 @@ export interface AssetMeta {
   defaultPreviewBg: 'dark' | 'paper' | 'grid'
   aspectRatio?: number
   cover?: string
-  references?: string[]
+  references?: ReferenceEntry[]
+  originType?: 'original' | 'deconstructed'
+  gapNote?: string
   source?: string
   createdAt: string
   palette?: string[]
   modelHint?: string
-  params?: { key: string; value: string }[]
+  params?: AssetParam[]
 }
 
 export interface AssetRecord extends AssetMeta {
@@ -28,6 +62,7 @@ export interface AssetRecord extends AssetMeta {
   demoCode: string
   demoUrl?: string
   coverUrl?: string
+  referenceItems: ReferenceItemRecord[]
   referenceUrls: string[]
 }
 
@@ -47,9 +82,10 @@ export interface CreateAssetInput extends AssetText {
 }
 
 export interface UpdateAssetInput extends AssetText {
-  meta?: Partial<Omit<AssetMeta, 'id' | 'cover' | 'references'>> & {
+  meta?: Partial<Omit<AssetMeta, 'id' | 'cover' | 'references' | 'originType'>> & {
+    originType?: AssetMeta['originType'] | null
     cover?: string | null
-    references?: string[] | null
+    references?: ReferenceEntry[] | null
   }
 }
 

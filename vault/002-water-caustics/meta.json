@@ -31,10 +31,46 @@
     "#B7EEF7",
     "#F5FFFF"
   ],
+  "originType": "original",
   "params": [
     {
-      "key": "水流方向",
-      "value": "斜向约 26°"
+      "key": "水流速度",
+      "value": "1x",
+      "id": "speed",
+      "control": {
+        "type": "range",
+        "min": 0.2,
+        "max": 2.2,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
+    },
+    {
+      "key": "水流倾角",
+      "value": "斜向约 26°",
+      "id": "angle",
+      "control": {
+        "type": "range",
+        "min": 0,
+        "max": 60,
+        "step": 1,
+        "default": 26,
+        "unit": "°"
+      }
+    },
+    {
+      "key": "光丝锐度",
+      "value": "1x",
+      "id": "sharpness",
+      "control": {
+        "type": "range",
+        "min": 0.5,
+        "max": 1.8,
+        "step": 0.05,
+        "default": 1,
+        "unit": "x"
+      }
     },
     {
       "key": "光斑形态",
