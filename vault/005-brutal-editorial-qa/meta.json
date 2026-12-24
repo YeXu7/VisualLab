@@ -17,7 +17,7 @@
   ],
   "aspectRatio": 0.84,
   "defaultPreviewBg": "paper",
-  "hasLiveDemo": true,
+  "hasLiveDemo": false,
   "cover": "media/cover.png",
   "references": [
     {

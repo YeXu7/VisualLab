@@ -88,7 +88,7 @@ test('scans AI-written files and builds a public manifest and media tree', () =>
   writeFileSync(join(dir, 'demo.html'), '<canvas>demo</canvas>')
   writeFileSync(join(dir, 'media', 'loop.mp4'), 'video')
   vault.update(meta.id, { meta: { references: ['media/loop.mp4'] } })
-  expect(vault.scan().map(({ id }) => id)).toEqual(['early', 'silk-light', 'late'])
+  expect(vault.scan().map(({ id }) => id)).toEqual(['late', 'silk-light', 'early'])
   const output = join(root, 'dist')
   const manifest = buildManifest(join(root, 'vault'), output)
   expect(manifest.mode).toBe('public')

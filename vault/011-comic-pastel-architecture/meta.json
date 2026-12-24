@@ -1,0 +1,84 @@
+{
+  "id": "011-comic-pastel-architecture",
+  "index": "011",
+  "title": "漫画建筑 × 复古软粉彩",
+  "subtitle": "Retro Cel & Soft Pastel City",
+  "category": "style",
+  "subType": "midjourney-illustration",
+  "tags": [
+    "复古赛璐璐",
+    "软粉彩",
+    "丝网印刷",
+    "都市忧郁",
+    "手绘插画"
+  ],
+  "techStack": [
+    "Midjourney",
+    "Cel Animation",
+    "Pastel & Ink"
+  ],
+  "hasLiveDemo": false,
+  "defaultPreviewBg": "dark",
+  "aspectRatio": 1.78,
+  "cover": "media/cover.jpg",
+  "references": [
+    {
+      "path": "media/cover.jpg",
+      "title": "星空靛蓝与粉彩斑马线",
+      "tag": "AI 生成",
+      "note": "颗粒感靛蓝夜空衬托倾斜街谷，路面干笔扫出淡桃与薰衣草粉彩，右前景暖杏灯箱定调情绪",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-02-curve-avenue.jpg",
+      "title": "弧形路口与孤影海报",
+      "tag": "AI 生成",
+      "note": "软粉彩笔触软化了暗蓝建筑群的冷峻，前景人物剪影与发光海报形成克制的都市诗意",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-03-uphill-canyon.jpg",
+      "title": "起伏街谷与刮画路面",
+      "tag": "AI 生成",
+      "note": "起伏纵深的街道搭配复古有轨电车，前景大面积干墨与粉笔排线呈现强手工纸面触感",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-04-skyline-crossing.jpg",
+      "title": "居中天际线与午夜公交",
+      "tag": "AI 生成",
+      "note": "硬边赛璐璐暗部与低饱和杏粉窗光平衡得极稳，具备老牌 2D 剧场版动画背景质感",
+      "aspectRatio": 1.78
+    }
+  ],
+  "originType": "original",
+  "source": "Midjourney 漫画都市视觉实验 · 02",
+  "createdAt": "2026-12-24",
+  "modelHint": "Midjourney (--ar 16:9 --s 450 --chaos 10)",
+  "palette": [
+    "#14151C",
+    "#273A54",
+    "#4E6C88",
+    "#A79EB2",
+    "#F2A784",
+    "#F5DFB0"
+  ],
+  "params": [
+    {
+      "key": "生成参数",
+      "value": "--ar 16:9 --s 450 --chaos 10"
+    },
+    {
+      "key": "情绪基调",
+      "value": "诗意都市忧郁 × 轻奇幻复古 2D 动画原画"
+    },
+    {
+      "key": "材质肌理",
+      "value": "颗粒画纸 + 柔和粉彩色料 + 表现力黑墨线 + 细腻刮画"
+    },
+    {
+      "key": "色板策略",
+      "value": "烟熏长春花蓝与深靛蓝打底，暖杏/腮红粉/奶油黄点亮"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "012-comic-vortex-surreal",
+  "index": "012",
+  "title": "极端漫画透视 × 超现实都市",
+  "subtitle": "Curvilinear Vortex Metropolis",
+  "category": "style",
+  "subType": "midjourney-illustration",
+  "tags": [
+    "曲线透视",
+    "漩涡构图",
+    "超现实都市",
+    "漫画跨页",
+    "蚂蚁视角"
+  ],
+  "techStack": [
+    "Midjourney",
+    "Curvilinear Perspective",
+    "2D Spread"
+  ],
+  "hasLiveDemo": false,
+  "defaultPreviewBg": "dark",
+  "aspectRatio": 1.78,
+  "cover": "media/cover.jpg",
+  "references": [
+    {
+      "path": "media/cover.jpg",
+      "title": "桃粉天眼漩涡与路口孤影",
+      "tag": "AI 生成",
+      "note": "摩天楼呈螺旋状被吸入桃粉发光天心，地面压至极低，独行者剪影与拉长斑马线形成强烈叙事张力",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-02-spiral-avenue.jpg",
+      "title": "双页跨幅螺旋街谷",
+      "tag": "AI 生成",
+      "note": "满画幅曲线畸变建筑环绕穹顶，碎纸片般的金色窗光与粉笔高光充满爆发力",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-03-peach-sky-well.jpg",
+      "title": "巨幅海报与桃红天井",
+      "tag": "AI 生成",
+      "note": "高耸中轴大楼直指桃红漩涡天窗，街面巴士、候车亭与巨幅复古海报在底部 10% 高度精准排布",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-04-diagonal-light-vortex.jpg",
+      "title": "斜切桃粉光带与失重高楼",
+      "tag": "AI 生成",
+      "note": "对角斜切的淡桃粉光带劈开深靛黑楼群，强透视缩短与纤维纸墨纹呈现纯二维实验动画质感",
+      "aspectRatio": 1.78
+    }
+  ],
+  "originType": "original",
+  "source": "Midjourney 漫画都市视觉实验 · 03",
+  "createdAt": "2026-12-24",
+  "modelHint": "Midjourney (--ar 16:9 --s 650 --chaos 18)",
+  "palette": [
+    "#111216",
+    "#1F3147",
+    "#486680",
+    "#F3B79C",
+    "#C5B6CF",
+    "#F4C86C"
+  ],
+  "params": [
+    {
+      "key": "生成参数",
+      "value": "--ar 16:9 --s 650 --chaos 18"
+    },
+    {
+      "key": "透视构图",
+      "value": "蚂蚁视角极端曲线透视 · 地面仅占底部 10%"
+    },
+    {
+      "key": "空间动态",
+      "value": "巨型螺旋漩涡楼群向天心汇聚 · 剧烈透视缩短"
+    },
+    {
+      "key": "光带与肌理",
+      "value": "斜切桃粉/淡紫光带 + 碎金窗点 + 纤维纸粉笔墨纹"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "010-comic-screenprint-city",
+  "index": "010",
+  "title": "美式漫画版画感",
+  "subtitle": "Expressionist Screenprint Noir",
+  "category": "style",
+  "subType": "midjourney-illustration",
+  "tags": [
+    "美漫版画",
+    "表现主义",
+    "丝网印刷",
+    "虫视仰拍",
+    "装饰艺术"
+  ],
+  "techStack": [
+    "Midjourney",
+    "Screenprint",
+    "Ink & Scratchboard"
+  ],
+  "hasLiveDemo": false,
+  "defaultPreviewBg": "dark",
+  "aspectRatio": 1.78,
+  "cover": "media/cover.jpg",
+  "references": [
+    {
+      "path": "media/cover.jpg",
+      "title": "环形天井与红橙光束",
+      "tag": "AI 生成",
+      "note": "极度内倾的摩天楼围合圆月天窗，朱红与冷青几何光束交叉切割暗部",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-02-curved-crosswalk.jpg",
+      "title": "弯弧斑马线与大墨块建筑",
+      "tag": "AI 生成",
+      "note": "干笔刷横扫弧形路面，街角暖橙扫光在纯黑大面积建筑剪影间拉出纵深",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-03-noir-vortex.jpg",
+      "title": "黑色电影感螺旋路口",
+      "tag": "AI 生成",
+      "note": "强表现主义暗巷叙事，礼帽行人剪影与街灯斜切光幕强化戏剧冲突",
+      "aspectRatio": 1.78
+    },
+    {
+      "path": "media/ref-04-searchlight-avenue.jpg",
+      "title": "交叉探照灯与纵深街谷",
+      "tag": "AI 生成",
+      "note": "装饰艺术风格高塔配半透明青绿探照灯束，低视角路口与竖幅红橙海报形成视觉锚点",
+      "aspectRatio": 1.78
+    }
+  ],
+  "originType": "original",
+  "source": "Midjourney 漫画都市视觉实验 · 01",
+  "createdAt": "2026-12-24",
+  "modelHint": "Midjourney (--ar 16:9 --s 500 --chaos 10)",
+  "palette": [
+    "#0C0E10",
+    "#19292B",
+    "#4E6B68",
+    "#E8A656",
+    "#D94A2B"
+  ],
+  "params": [
+    {
+      "key": "生成参数",
+      "value": "--ar 16:9 --s 500 --chaos 10"
+    },
+    {
+      "key": "镜头透视",
+      "value": "极度夸大虫视仰拍 · 环形向心围合"
+    },
+    {
+      "key": "版画肌理",
+      "value": "大面积纯黑墨块 + 刮画刻线 + 干笔刷 + 丝网套色"
+    },
+    {
+      "key": "光色策略",
+      "value": "深墨蓝绿压底，几何光束 + 暖琥珀金 + 朱砂红破局"
+    }
+  ]
+}

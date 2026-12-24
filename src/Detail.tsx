@@ -164,6 +164,7 @@ function Workspace({ a, error, customParams, update }: {
   const [tab, select] = useState(0)
   const motion = a.category === 'motion'
   const raw = tab === 1 ? a.prompt : a.demoCode
+  const staticParams = a.params?.filter(({ control }) => control?.type !== 'range') ?? []
   return <section className="work">
     <header>
       <h2 id="asset-title">{a.title}</h2>
@@ -176,12 +177,12 @@ function Workspace({ a, error, customParams, update }: {
         <button disabled={i === 2 && !a.demoCode} key={i} aria-pressed={tab === i} onClick={() => select(i)}>{name}</button>)}</div>
       {tab === 0 ? <>
         {a.gapNote && <aside className="gap-note"><strong>复现取舍说明</strong>{a.gapNote}</aside>}
-        {a.params?.some(p => p.control) && <div className="param-tools">
+        {a.params?.some(p => p.control?.type === 'range') && <div className="param-tools">
           {changed && <button onClick={() => update(defaultParamValues(a.params))}>恢复默认</button>}
         </div>}
         {a.params?.map((param,i) => {
-          const {key, value, control} = param
-          if (control?.type !== 'range') return <div className="param" key={i}>{key}<Copy label={value} value={value}/></div>
+          const {key, control} = param
+          if (control?.type !== 'range') return null
           const id = param.id ?? key
           const current = customParams[id] ?? control.default
           const {min, max, step} = control
@@ -194,6 +195,13 @@ function Workspace({ a, error, customParams, update }: {
           </label>
         })}
         <Markdown text={a.notes || (motion ? '暂无拆解笔记' : '暂无风格规则')}/>
+        {staticParams.length > 0 && <section className="detail-params">
+          <h3>关键参数</h3>
+          <dl>{staticParams.map(({ key, value }, i) => <div key={i}>
+            <dt>{key}</dt>
+            <dd><Copy label={value} value={value}/></dd>
+          </div>)}</dl>
+        </section>}
       </> : <div className="source"><Copy value={raw} iconOnly/><pre className={tab === 1 ? 'prompt' : ''}>{raw || '暂无内容'}</pre></div>}
     </div>
     <footer className="copies">

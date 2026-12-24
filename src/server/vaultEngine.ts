@@ -109,8 +109,8 @@ export function createVault(vaultRoot: string) {
             `${entry.name}: ${error instanceof Error ? error.message : '读取素材失败'}`)
         }
       })
-    return assets.sort((a, b) => indexOrder.compare(a.index, b.index)
-      || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    return assets.sort((a, b) => b.createdAt.localeCompare(a.createdAt)
+      || indexOrder.compare(b.index, a.index) || b.id.localeCompare(a.id))
   }
 
   function create(input: unknown): AssetRecord {
